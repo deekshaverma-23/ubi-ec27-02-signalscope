@@ -365,7 +365,7 @@ def generate_synthetic_faers_for_quarter(
     q_label: str,
     q_start: str,
     q_end: str,
-    num_reports: int = 350,
+    num_reports: int = 400,
     seed: int = 42,
 ) -> list[dict[str, Any]]:
     """
