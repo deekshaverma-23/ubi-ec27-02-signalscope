@@ -1,0 +1,20 @@
+[
+  {"id": "Q01", "drug": "atorvastatin", "question": "Is rhabdomyolysis or myopathy mentioned on the label for atorvastatin?", "answerable": true, "expected_section": "warnings_and_precautions"},
+  {"id": "Q02", "drug": "apixaban", "question": "What does the boxed warning for apixaban say about premature discontinuation?", "answerable": true, "expected_section": "boxed_warning"},
+  {"id": "Q03", "drug": "apixaban", "question": "Does the apixaban label list gastrointestinal haemorrhage as a bleeding risk?", "answerable": true, "expected_section": "warnings_and_precautions"},
+  {"id": "Q04", "drug": "amiodarone", "question": "Is hepatotoxicity listed on the label for amiodarone?", "answerable": true, "expected_section": "boxed_warning"},
+  {"id": "Q05", "drug": "amiodarone", "question": "What warnings does the amiodarone label give about QT prolongation?", "answerable": true, "expected_section": "warnings_and_precautions"},
+  {"id": "Q06", "drug": "metformin", "question": "Which section of the metformin label warns about lactic acidosis?", "answerable": true, "expected_section": "boxed_warning"},
+  {"id": "Q07", "drug": "metformin", "question": "Does metformin cause vitamin B12 deficiency according to the label?", "answerable": true, "expected_section": "warnings_and_precautions"},
+  {"id": "Q08", "drug": "pembrolizumab", "question": "Are immune-mediated pneumonitis and colitis listed for pembrolizumab?", "answerable": true, "expected_section": "warnings_and_precautions"},
+  {"id": "Q09", "drug": "empagliflozin", "question": "What warning does empagliflozin carry regarding ketoacidosis?", "answerable": true, "expected_section": "warnings_and_precautions"},
+  {"id": "Q10", "drug": "sertraline", "question": "Does the sertraline label warn about serotonin syndrome and hyponatremia?", "answerable": true, "expected_section": "warnings_and_precautions"},
+  {"id": "Q11", "drug": "lisinopril", "question": "What boxed warning does lisinopril carry regarding pregnancy?", "answerable": true, "expected_section": "boxed_warning"},
+  {"id": "Q12", "drug": "lisinopril", "question": "Is angioedema mentioned in the lisinopril warnings section?", "answerable": true, "expected_section": "warnings_and_precautions"},
+  {"id": "Q13", "drug": "ibuprofen", "question": "What serious gastrointestinal and cardiovascular risks are in the ibuprofen boxed warning?", "answerable": true, "expected_section": "boxed_warning"},
+  {"id": "Q14", "drug": "levofloxacin", "question": "Which section of the levofloxacin label mentions tendinitis and tendon rupture?", "answerable": true, "expected_section": "boxed_warning"},
+  {"id": "Q15", "drug": "atorvastatin", "question": "What is the wholesale acquisition price per tablet of atorvastatin in Medicare Part D?", "answerable": false, "expected_section": null},
+  {"id": "Q16", "drug": "metformin", "question": "What is the 5-year overall survival hazard ratio of metformin in glioblastoma phase III trials?", "answerable": false, "expected_section": null},
+  {"id": "Q17", "drug": "ibuprofen", "question": "How many synthesis steps are required to manufacture ibuprofen from isobutylbenzene?", "answerable": false, "expected_section": null},
+  {"id": "Q18", "drug": null, "question": "What are the renal dosing adjustments for vancomycin in neonates?", "answerable": false, "expected_section": null}
+]
