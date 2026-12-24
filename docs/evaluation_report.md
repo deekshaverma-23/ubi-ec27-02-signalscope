@@ -1,19 +1,19 @@
 # SignalScope — Empirical Evaluation & Verification Report
 
-**UBI-EC27-02 | Local Docker Compose verification | 25 December 2026 IST**
+**UBI-EC27-02 | Local Docker Compose and Databricks synthetic verification | 25 December 2026 IST**
 
 ## 1. Executive summary and scope
 
 The final local demonstration used a seeded **synthetic** corpus, PostgreSQL 16 with pgvector, FastAPI, React, a local Ollama qwen2.5:3b model and MiniLM-L6-v2 embeddings. The final pipeline, API, frontend, RAG, assessment workflow and regression tests passed the checks described below.
 
-The figures are from recorded terminal and browser demonstrations, not estimates or production measurements. Seeded labels are test fixtures, not independently verified FDA label text. These results do not establish real-world drug risk, causal relationships or clinical usefulness. The clean-clone startup, hosted CI and secret-scan evidence have since been recorded for the tested code commit `147f0fe`. Live openFDA and Databricks execution remain unverified; secret scanning is not exhaustive proof of absence.
+The figures are from recorded terminal and browser demonstrations, not estimates or production measurements. Seeded labels are test fixtures, not independently verified FDA label text. These results do not establish real-world drug risk, causal relationships or clinical usefulness. The clean-clone startup, hosted CI and secret-scan evidence have since been recorded for the tested code commit `147f0fe`. Live openFDA execution remains unverified; the independent Databricks medallion notebook and Serverless Job have now passed synthetic verification. Secret scanning is not exhaustive proof of absence.
 
 ## 2. Acceptance criteria traceability
 
 | ID | Evidence and result | Status |
 |---|---|---|
 | AC-01 | Five hand-calculated PRR/ROR pairs passed the automated checks within 0.01; zero-cell guard also passed. | PASS |
-| AC-02 | Same-parameter rerun: 1,152 Gold rows before and after, zero duplicate keys. Automated idempotency and DQ test passed. | PASS |
+| AC-02 | Same-parameter local rerun: 1,152 Gold rows before and after, zero duplicate keys; automated test passed. Databricks Job also returned identical prior run = True. | PASS |
 | AC-03 | API filter timing checks passed the under-2-second threshold. Chrome Network showed filter calls of 25–53 ms in the observed demo; selected filters and quarter changes displayed correct results. Full browser paint timing was not separately instrumented. | PASS — API + observed UI |
 | AC-04 | Corrected assessment included Gold PRR/ROR, confidence intervals, case counts, two label citations, listedness and a screening recommendation. A pending draft was displayed in the frontend. | PASS |
 | AC-05 | Final 18-question benchmark: 14/14 expected citation sections correctly selected and rendered, above 80%. | PASS |
@@ -100,6 +100,28 @@ The synthetic comparator cell c=0 requires the 0.5 correction and explains the e
 ### AC-02: Idempotency
 
 An earlier isolated rerun of the corrected synthetic pipeline preserved 1,152 Gold rows across identical parameters with zero duplicate compound keys. The final regression suite also passed the pipeline idempotency and data quality test. Do not interpret same-cohort idempotency as a guarantee that reusing a database for a different dataset removes all stale rows.
+
+### Databricks Free Edition verification
+
+On 25 December 2026 IST, the same reproducibly generated synthetic cohort was exported with its manifest and ten seeded label files to a Unity Catalog managed volume. The PySpark notebook wrote managed Bronze, Silver, Gold, label-chunk, DQ and summary Delta tables. After the notebook passed, the on-demand **SignalScope Medallion Pipeline** Job (task `medallion_pipeline`, Serverless) completed successfully in **2m 12s**, with its final verification cell reporting `SIGNALSCOPE DATABRICKS VERIFICATION PASSED`.
+
+| Check | Observed result |
+|---|---|
+| Bronze raw records / unique reports | 51,040 / 50,000 |
+| Silver rows / Gold rows | 86,947 / 1,152 |
+| Candidate signals / label chunks | 47 / 27 |
+| Data-quality checks | 5/5 (asserted by successful final cell) |
+| Duplicate Gold keys / inconsistent fatal outcomes | 0 / 0 |
+| Native Gold exact hash match | False |
+| Metric differences / maximum absolute difference | 1 / 0.0001 (floating-point display approximately 9.999999999998899e-05) |
+| Full Gold parity within 0.01 | True |
+| Normalized Gold reference SHA-256 match | True |
+| Identical prior run | True |
+| Job result | Succeeded, 2m 12s |
+
+One native Spark PRR value rounded to 0.8212 instead of the local Python value 0.8213. The verification retains native Spark values in the output tables. It checks numerical differences before normalizing the six metrics to independently calculated Python values; the full normalized digest matches the local reference SHA-256 `81dffe3017f0168b9290984c0a54315c6d961f76ca17ac8c535174ba70c1243a`. Counts, keys, flags and outcomes are included in the digest. Same-cohort rerun identity compares the original Spark digest and row counts, not the normalized hash.
+
+This is direct cloud execution and parity evidence for the fixed synthetic cohort, not a live FDA ingestion test. Cloud embedding generation and cloud-to-PostgreSQL delivery are not implemented. The local Docker serving path remains independent. Job duration includes cloud orchestration overhead and is not directly comparable to the 11.04 s local pipeline-only measurement. Evidence: Databricks Job output and verification logs reviewed in the demonstration; the reproducible summary is in `workspace.default.signalscope_run_summary`. See [Databricks instructions](../pipelines/databricks/README.md).
 
 ## 4. Retrieval and answer benchmark (FR-M05, AC-05, AC-12)
 
@@ -208,9 +230,9 @@ No manual-workflow timing study, clinical validation, patient outcome improvemen
 
 ## 9. Submission handoff
 
-- Keep application code at the verified baseline; add the updated documentation and selected safe application screenshots. Do not stage `.env`, generated data/volumes, dependency directories, or the unrelated untracked `.github.zip`.
+- Keep local application code at the verified baseline; publish the verified Databricks notebook, its instructions and updated documentation. Retain selected safe application screenshots. Do not stage `.env`, generated data/volumes, dependency directories, or the unrelated untracked `.github.zip`.
 - Ensure the final documentation commit is pushed, its CI is green, and assigned reviewers can access the repository.
 - Submit the PowerPoint and Word runbook; distinguish synthetic evidence from real FDA findings in both.
-- Keep roadmap items (live mode, cloud-engine parity, production security and independent clinical evaluation) explicitly unverified.
+- Keep roadmap items (live mode, cloud embeddings/PostgreSQL integration, production security and independent clinical evaluation) explicitly unverified.
 
 Related files: [README](../README.md), [architecture](architecture.md), [ADRs](adr/), [benchmark JSON](evaluation_results.json), [test questions](../ai/eval/eval_questions.json).

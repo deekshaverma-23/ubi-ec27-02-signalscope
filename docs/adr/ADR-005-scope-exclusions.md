@@ -9,7 +9,7 @@ The engineering challenge prioritizes a reproducible decision-support prototype.
 ## Decision
 Deliver a local batch pipeline, cohort-based signal triage, deterministic PRR/ROR and confidence intervals, section-aware label evidence, bounded assessment drafting, physician gate, persistent audit and discussion, tests and CI. Candidate screening defaults to PRR ≥ 2 and at least three target-pair reports; ROR, confidence intervals and counts provide context, not an additional enforced lower-bound criterion.
 
-Exclude automatic weekly delta ingestion (FR-S02) and streaming, enterprise case management, clinical causal assessment, regulatory filing, autonomous escalation, production SSO, production-scale SLAs, and tamper-proof audit infrastructure. Retain a partial Databricks alternative without claiming execution parity. Synthetic mode is the verified path; live-source validation and clinical validation remain future work. Local execution without network access requires pre-cached dependencies/images and models.
+Exclude automatic weekly delta ingestion (FR-S02) and streaming, enterprise case management, clinical causal assessment, regulatory filing, autonomous escalation, production SSO, production-scale SLAs, and tamper-proof audit infrastructure. Verify the independent Databricks medallion notebook and Job using the seeded cohort; require same-cohort idempotency and numeric parity within 0.01. Exclude cloud embedding generation, cloud-to-PostgreSQL delivery and scheduled live ingestion. Synthetic mode is the verified path; live-source validation and clinical validation remain future work. Local execution without network access requires pre-cached dependencies/images and models.
 
 ## Alternatives and trade-offs
 | Alternative | Trade-off |

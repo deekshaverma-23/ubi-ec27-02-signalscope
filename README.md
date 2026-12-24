@@ -43,7 +43,7 @@ flowchart TD
 | `frontend/` | React interface, role-aware screens, filters, charts, RAG citations and tool traces |
 | `backend/app/` | FastAPI endpoints, auth/RBAC, validation, database models, audit and approval workflow |
 | `pipelines/local/` | Local Bronze → Silver → Gold pipeline and PostgreSQL load using pandas and delta-rs |
-| `pipelines/databricks/` | PySpark/Delta implementation option; local Docker runner is the verified execution path |
+| `pipelines/databricks/` | Verified synthetic PySpark/Delta notebook and Databricks Job; independent local Docker serving path |
 | `ai/rag/` | Section-aware retrieval, BM25 baseline and evidence-constrained answers |
 | `ai/agent/` | LangGraph workflow and signal-specific tools |
 | `ai/eval/` | 18-question RAG benchmark |
@@ -51,6 +51,12 @@ flowchart TD
 | `infra/postgres/` | PostgreSQL initialization, including vector extension |
 | `docs/` | Architecture, ADRs, evaluation report and measured benchmark JSON |
 | `.github/workflows/` | GitHub Actions lint, test and Docker build workflow |
+
+### Databricks Free Edition (independent synthetic verification)
+
+The managed Delta implementation ran successfully as notebook `signalscope_medallion` and as the **SignalScope Medallion Pipeline** Job, task `medallion_pipeline`, on 25 December 2026 IST. The Job completed in **2m 12s**. It processed the same seeded cohort, passed all five DQ checks, produced 1,152 Gold rows and 27 section-aware label chunks, and confirmed same-cohort rerun identity. All Gold numeric metrics agreed within 0.01; one PRR differed by 0.0001, so the native hashes differ while the normalized reference hash matches. See [Databricks reproduction instructions](pipelines/databricks/README.md) and [evaluation evidence](docs/evaluation_report.md#databricks-free-edition-verification).
+
+The Databricks alternative reads exported synthetic files in Unity Catalog and writes managed Delta tables; it does not load the application's PostgreSQL or embeddings. The Docker pipeline remains the independent serving path and requires no cloud account.
 
 ## 3. Data sources, provenance and boundaries
 
@@ -256,9 +262,10 @@ The benchmark questions are in `ai/eval/eval_questions.json`; results are in `do
 | Frontend production build | Passed; 6.56 s |
 | Isolated clean clone, fresh volumes | Passed; 73.42 s to running stack using cached build layers |
 | Hosted CI (tested code commit `147f0fe`) | All three jobs passed; 5m 17s |
+| Databricks Job (same synthetic cohort) | Succeeded; 2m 12s; Gold parity within 0.01; identical prior run |
 | Gitleaks history and staged changes | No leaks detected in the recorded scans |
 
-Results describe the tested local synthetic setup and are not clinical validation. The final benchmark includes a 7.46-second first query; later queries were faster. Timing varies with model warm-up and system load.
+Results describe the tested local and separately verified Databricks synthetic setups and are not clinical validation. The final benchmark includes a 7.46-second first query; later queries were faster. Timing varies with model warm-up and system load.
 
 See [evaluation report](docs/evaluation_report.md) for acceptance-criteria evidence and verification scope, [architecture](docs/architecture.md), and [ADRs](docs/adr/) for the design rationale.
 
@@ -269,7 +276,7 @@ See [evaluation report](docs/evaluation_report.md) for acceptance-criteria evide
 - The seeded dataset's intentionally sparse comparator event counts can produce very large ratios and wide confidence intervals. These are test artifacts, not actionable safety findings.
 - Label excerpts are not comprehensive clinical evidence; absent text does not prove a reaction is absent from a complete label.
 - The 18-question benchmark measures performance on a small, seeded corpus; a real-world evaluation and independent clinical review remain necessary.
-- Live API ingestion and Databricks execution are separate paths and have not been fully verified by the recorded local synthetic runs.
+- Live API ingestion remains unverified. Databricks synthetic medallion execution and same-cohort parity are verified; cloud-to-PostgreSQL handoff and cloud embedding generation are not implemented.
 - The frontend may report a bundle-size warning; the production build and lint pass nevertheless.
 - The clean-clone test and hosted CI passed for tested code commit `147f0fe`; the clean-clone time used cached dependencies/images and isolated ports. Hardware RAM was not independently recorded. Any later documentation commit should also receive a green CI run.
 - Gitleaks detected no secrets in the scanned history and staged changes; the scan is not proof that every possible secret is absent.
