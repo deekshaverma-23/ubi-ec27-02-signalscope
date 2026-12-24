@@ -5,6 +5,7 @@ Idempotent seed script for demo Safety Analyst and Safety Physician accounts.
 from __future__ import annotations
 
 from sqlalchemy import select
+
 from backend.app.core.security import hash_password
 from backend.app.db.models import User
 from backend.app.db.session import SessionLocal

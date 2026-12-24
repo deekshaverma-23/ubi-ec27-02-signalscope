@@ -4,7 +4,6 @@ Unit Tests for Medallion Pipeline, Disproportionality Math (AC-01), Idempotency 
 
 from __future__ import annotations
 
-import json
 import math
 from pathlib import Path
 
@@ -19,7 +18,6 @@ from pipelines.local.bronze_to_silver import (
 from pipelines.local.ingest_openfda import run_ingestion
 from pipelines.local.load_postgres import chunk_label_section
 from pipelines.local.silver_to_gold import compute_disproportionality_metrics, run_silver_to_gold
-
 
 # 5 hand-computed (a, b, c, d) pairs verified independently to satisfy AC-01 (tolerance <= 0.01)
 HAND_COMPUTED_CASES = [

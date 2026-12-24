@@ -5,6 +5,7 @@ JWT Authentication & Server-Side RBAC Enforcement (analyst vs. physician).
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt

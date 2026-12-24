@@ -5,6 +5,7 @@ PostgreSQL + pgvector ORM Models for SignalScope (UBI-EC27-02).
 from __future__ import annotations
 
 from datetime import datetime, timezone
+
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     Boolean,

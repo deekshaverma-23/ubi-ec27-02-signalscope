@@ -12,7 +12,6 @@ import os
 from pathlib import Path
 from typing import Any
 
-import pandas as pd
 from deltalake import DeltaTable
 from sentence_transformers import SentenceTransformer
 from sqlalchemy import create_engine, text

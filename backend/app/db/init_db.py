@@ -5,6 +5,7 @@ Creates pgvector extension and all SignalScope tables from scratch idempotently.
 from __future__ import annotations
 
 from sqlalchemy import text
+
 from backend.app.db.models import Base
 from backend.app.db.session import engine
 

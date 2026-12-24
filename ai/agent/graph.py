@@ -16,13 +16,12 @@ from typing import Annotated, Any, TypedDict
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from langgraph.graph import END, StateGraph
 from langgraph.graph.message import add_messages
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ai.agent.tools import build_agent_tools
 from ai.rag.qa_chain import get_local_llm
 from backend.app.core.config import settings
-from backend.app.db.models import AuditLog, DrugEventStat, Signal, SignalAssessment
+from backend.app.db.models import AuditLog, Signal, SignalAssessment
 
 logger = logging.getLogger(__name__)
 

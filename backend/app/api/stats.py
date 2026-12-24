@@ -5,6 +5,7 @@ Statistics Router: Deterministic 2x2 contingency table, PRR, ROR, 95% CI & quart
 from __future__ import annotations
 
 import json
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session

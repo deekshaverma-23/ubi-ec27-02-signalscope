@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ai.rag.retriever import retrieve_semantic_chunks
-from backend.app.db.models import AuditLog, DrugEventStat, Signal, SignalAssessment
+from backend.app.db.models import DrugEventStat, Signal
 
 
 def build_agent_tools(
