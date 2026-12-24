@@ -441,7 +441,7 @@ def generate_synthetic_faers_for_quarter(
 
         # Inject 2% duplicate version records to validate Silver version deduplication
         if idx % 50 == 0:
-            older = json.loads(json.dumps(record))
+            json.loads(json.dumps(record))
             newer = json.loads(json.dumps(record))
             newer["safetyreportversion"] = "2"
             reports.append(newer)

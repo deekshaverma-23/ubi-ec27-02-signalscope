@@ -5,6 +5,7 @@ Global Exception Handlers returning a consistent error schema across all endpoin
 from __future__ import annotations
 
 import logging
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse

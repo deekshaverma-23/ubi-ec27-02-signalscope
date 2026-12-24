@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import time
+
 from fastapi.testclient import TestClient
 
 from ai.rag.retriever import get_embedding_model

@@ -91,7 +91,7 @@ def answer_label_question(
         )
 
     user_prompt = (
-        f"Retrieved FDA Label Excerpts:\n\n"
+        "Retrieved FDA Label Excerpts:\n\n"
         + "\n\n---\n\n".join(context_blocks)
         + f"\n\nQuestion: {question}"
     )
