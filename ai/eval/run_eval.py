@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from ai.rag.qa_chain import answer_label_question
+from ai.rag.qa_chain import NOT_FOUND_RESPONSE, UNVERIFIED_RESPONSE, answer_label_question
 from ai.rag.retriever import retrieve_bm25_chunks, retrieve_semantic_chunks
 from backend.app.db.session import SessionLocal
 
@@ -28,6 +28,7 @@ def evaluate_rag_suite() -> dict[str, Any]:
     semantic_hits = 0
     citation_correct = 0
     unanswerable_declined = 0
+    verification_errors = 0
     latencies_ms: list[float] = []
     detailed_rows: list[dict[str, Any]] = []
 
@@ -52,7 +53,22 @@ def evaluate_rag_suite() -> dict[str, Any]:
                 latencies_ms.append(lat_ms)
 
                 cited_sections = [c["section_name"] for c in rag_out["citations"]]
-                is_cit_ok = exp_sec in cited_sections and rag_out["grounded"]
+                verification_failed = rag_out["answer"] == UNVERIFIED_RESPONSE
+                verification_errors += int(verification_failed)
+                is_cit_ok = (
+                    rag_out["grounded"]
+                    and exp_sec in cited_sections
+                    and any(
+                        c["section_name"] == exp_sec
+                        and c["drug_name"] == drug
+                        and c["excerpt"] in rag_out["answer"]
+                        and (
+                            f"[{c['drug_name']} | {c['section_name']} | chunk:{c['chunk_index']}]"
+                            in rag_out["answer"]
+                        )
+                        for c in rag_out["citations"]
+                    )
+                )
                 citation_correct += int(is_cit_ok)
 
                 detailed_rows.append(
@@ -62,6 +78,8 @@ def evaluate_rag_suite() -> dict[str, Any]:
                         "bm25_hit": bm25_hit,
                         "semantic_hit": sem_hit,
                         "citation_correct": is_cit_ok,
+                        "selected_sections": cited_sections,
+                        "verification_failed": verification_failed,
                         "latency_ms": lat_ms,
                     }
                 )
@@ -71,13 +89,20 @@ def evaluate_rag_suite() -> dict[str, Any]:
                 lat_ms = round((time.perf_counter() - t0) * 1000, 2)
                 latencies_ms.append(lat_ms)
 
-                declined = not rag_out["grounded"]
+                verification_failed = rag_out["answer"] == UNVERIFIED_RESPONSE
+                verification_errors += int(verification_failed)
+                declined = (
+                    not rag_out["grounded"]
+                    and not rag_out["citations"]
+                    and rag_out["answer"] == NOT_FOUND_RESPONSE
+                )
                 unanswerable_declined += int(declined)
                 detailed_rows.append(
                     {
                         "id": item["id"],
                         "answerable": False,
                         "declined_correctly": declined,
+                        "verification_failed": verification_failed,
                         "latency_ms": lat_ms,
                     }
                 )
@@ -90,6 +115,7 @@ def evaluate_rag_suite() -> dict[str, Any]:
         "semantic_retrieval_hit_rate": round(semantic_hits / len(answerable), 4),
         "answer_citation_accuracy": round(citation_correct / len(answerable), 4),
         "unanswerable_refusal_rate": round(unanswerable_declined / len(unanswerable), 4),
+        "evidence_selection_errors": verification_errors,
         "mean_latency_ms": round(sum(latencies_ms) / len(latencies_ms), 2),
         "ac05_passed": (citation_correct / len(answerable)) >= 0.80,
         "ac12_passed": unanswerable_declined == len(unanswerable),

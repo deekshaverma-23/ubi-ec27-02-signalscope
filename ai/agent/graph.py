@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import logging
+import math
+import re
 import time
 from typing import Annotated, Any, TypedDict
 
@@ -38,13 +40,140 @@ MANDATORY WORKFLOW:
    - `rationale`: Clear clinical/statistical summary citing exact PRR/ROR values, case counts, FAERS limitations (spontaneous reporting does not prove causality), and exact FDA label sections.
    - `citations_summary`: Summary of the matched label section(s) or explicit note if unlisted.
 
-Never attempt to approve or escalate the signal yourself; only save a draft for human physician review.
+Never attempt to approve or escalate the signal yourself; only propose a draft for human physician review. The server verifies all evidence and constructs the final persisted rationale. Do not invent statistics or label evidence.
 """
 
 
 class AgentState(TypedDict):
     messages: Annotated[list[BaseMessage], add_messages]
     step_count: int
+
+
+def _latest_verified_evidence(
+    trace_log: list[dict[str, Any]], name: str, drug: str, event: str
+) -> dict[str, Any] | None:
+    """Return successful evidence only for the current signal's drug and event."""
+    def normalized(value: Any) -> str:
+        return " ".join(str(value).casefold().split())
+
+    for entry in reversed(trace_log):
+        if entry.get("tool") != name or entry.get("error"):
+            continue
+        args = entry.get("input")
+        result = entry.get("output")
+        if not isinstance(args, dict) or not isinstance(result, dict):
+            continue
+        target_field = "query" if name == "search_label" else "event"
+        if normalized(args.get("drug", "")) != normalized(drug):
+            continue
+        if normalized(args.get(target_field, "")) != normalized(event):
+            continue
+        if name == "search_label":
+            citations = result.get("citations")
+            if not isinstance(citations, list) or normalized(result.get("drug", "")) != normalized(drug):
+                continue
+            if any(not isinstance(c, dict) or normalized(c.get("drug_name", "")) != normalized(drug) for c in citations):
+                continue
+        elif not result.get("found"):
+            continue
+        elif name == "get_statistics" and (
+            normalized(result.get("drug", "")) != normalized(drug)
+            or normalized(result.get("event", "")) != normalized(event)
+        ):
+            continue
+        return result
+    return None
+
+
+def _build_verified_draft(
+    signal: Signal,
+    stats_data: dict[str, Any],
+    breakdown_data: dict[str, Any],
+    citations_data: list[dict[str, Any]],
+) -> dict[str, str]:
+    """Create a factual draft from actual tool outputs, never model-written statistics."""
+    if not stats_data.get("found") or not breakdown_data.get("found"):
+        raise RuntimeError("Required Gold evidence is unavailable; assessment not saved.")
+
+    counts = stats_data["contingency_table"]
+    a, b, c, d = (int(counts[k]) for k in ("a", "b", "c", "d"))
+    total_n = int(counts["total_reports_n"])
+    if min(a, b, c, d) < 0 or a + b + c + d != total_n:
+        raise RuntimeError("Gold contingency counts are inconsistent; assessment not saved.")
+    if int(breakdown_data["total_pair_cases"]) != a:
+        raise RuntimeError("Case breakdown disagrees with Gold statistics; assessment not saved.")
+
+    prr = stats_data["prr"]
+    ror = stats_data["ror"]
+    prr_ci = stats_data["prr_95_ci"]
+    ror_ci = stats_data["ror_95_ci"]
+    if not all(math.isfinite(float(value)) for value in (prr, ror, *prr_ci, *ror_ci)):
+        raise RuntimeError("Gold statistic or confidence interval is non-finite; assessment not saved.")
+    trend = stats_data.get("quarterly_trend", [])
+    trend_summary = "; ".join(
+        f"{row['quarter']}: {row['cases']} cases, PRR={row['prr']}, ROR={row['ror']}"
+        for row in trend
+    ) or "No quarterly rows available."
+    serious = int(breakdown_data["serious_count"])
+    fatal = int(breakdown_data["death_count"])
+    hospitalized = int(breakdown_data["hospitalization_count"])
+    if any(n < 0 or n > a for n in (serious, fatal, hospitalized)):
+        raise RuntimeError("Case breakdown counts are inconsistent; assessment not saved.")
+
+    # Listedness is based on the retrieved evidence, not the model's guess.
+    term = " ".join(signal.meddra_pt.casefold().split())
+    pattern = re.compile(r"(?<!\w)" + re.escape(term) + r"(?!\w)")
+    exact_matches = [
+        citation for citation in citations_data
+        if pattern.search(" ".join(str(citation.get("content", "")).casefold().split()))
+    ]
+    listedness = "Listed" if exact_matches else ("Partially Listed" if citations_data else "Unlisted")
+
+    # Preserve the existing deterministic screening recommendation rules.
+    # This is a draft recommendation, never a clinical determination or status change.
+    if listedness == "Unlisted" and prr >= 2.0 and a >= 3:
+        recommendation = "Recommend Escalation"
+    elif fatal > 0 or (prr >= 5.0 and serious >= 5):
+        recommendation = "Recommend Escalation"
+    else:
+        recommendation = "Continue Monitoring"
+
+    evidence = exact_matches if exact_matches else citations_data
+    cited_sections = ", ".join(
+        f"{item['section_name']} (Set ID: {item['set_id']}, chunk {item['chunk_index']})"
+        for item in evidence[:4]
+    ) or "No matching text found in the retrieved label excerpts."
+    if listedness == "Listed":
+        label_statement = "The exact reaction term occurs in the retrieved label text."
+    elif listedness == "Partially Listed":
+        label_statement = "Related text was retrieved, but the exact reaction term was not confirmed."
+    else:
+        label_statement = "The reaction was not found in the retrieved excerpts; this does not prove absence from the complete label."
+
+    fixture_note = (
+        " The retrieved seed-set reference labels are test fixtures, not verified FDA label evidence."
+        if any(str(item.get("set_id", "")).startswith("seed-set-") for item in citations_data)
+        else ""
+    )
+    rationale = (
+        f"Recorded Gold statistics for {signal.generic_drug_name} and '{signal.meddra_pt}': "
+        f"PRR = {prr} (95% CI: {prr_ci[0]} to {prr_ci[1]}); "
+        f"ROR = {ror} (95% CI: {ror_ci[0]} to {ror_ci[1]}). "
+        f"Contingency counts: a={a}, b={b}, c={c}, d={d}, N={total_n}. "
+        f"Cases: {a} total, {serious} serious, {fatal} fatal, {hospitalized} hospitalized. "
+        f"Quarterly statistics: {trend_summary}. "
+        f"Label verification: {listedness}. {label_statement} Evidence: {cited_sections}. "
+        f"Screening recommendation: {recommendation}. "
+        "Disproportionality does not establish causation. Test data do not establish real-world safety findings. "
+        "A physician must review the evidence before any consequential action."
+        f"{fixture_note}"
+    )
+    return {
+        "listedness_status": listedness,
+        "recommendation": recommendation,
+        "rationale": rationale,
+        "citations_summary": cited_sections,
+    }
 
 
 def run_signal_assessment_agent(
@@ -79,11 +208,27 @@ def run_signal_assessment_agent(
             if isinstance(last_msg, AIMessage) and last_msg.tool_calls:
                 for call in last_msg.tool_calls:
                     t_name = call["name"]
-                    t_args = call["args"]
                     t_id = call["id"]
-                    if t_name in tool_map:
+                    if t_name == "save_assessment_draft":
+                        # Treat the model's draft as an untrusted proposal, not saved evidence.
+                        trace_log.append({
+                            "step": len(trace_log) + 1,
+                            "tool": "agent_draft_proposal",
+                            "input": {"proposal_received": True},
+                            "output": "Final fields will be generated from verified evidence by the server.",
+                            "error": None,
+                            "latency_ms": 0.0,
+                        })
+                        res = json.dumps({"accepted_for_validation": True, "saved": False})
+                    elif t_name in {"get_statistics", "get_case_breakdown", "search_label"}:
+                        # The model selects the tool; the server fixes its arguments to the target signal.
+                        canonical_args = {"drug": signal.generic_drug_name}
+                        canonical_args["query" if t_name == "search_label" else "event"] = signal.meddra_pt
+                        previous = _latest_verified_evidence(
+                            trace_log, t_name, signal.generic_drug_name, signal.meddra_pt
+                        )
                         try:
-                            res = tool_map[t_name].invoke(t_args)
+                            res = json.dumps(previous) if previous is not None else tool_map[t_name].invoke(canonical_args)
                         except Exception as exc:
                             res = json.dumps({"error": f"Tool execution error: {exc}"})
                     else:
@@ -144,74 +289,29 @@ def run_signal_assessment_agent(
             }
         )
 
-    # Guarantee all 3 evidence tools ran even if a small local model stopped early
-    executed_tools = {step["tool"] for step in trace_log}
-    if "get_statistics" not in executed_tools:
-        tool_map["get_statistics"].invoke({"drug": signal.generic_drug_name, "event": signal.meddra_pt})
-    if "get_case_breakdown" not in executed_tools:
-        tool_map["get_case_breakdown"].invoke({"drug": signal.generic_drug_name, "event": signal.meddra_pt})
-    if "search_label" not in executed_tools:
-        tool_map["search_label"].invoke({"drug": signal.generic_drug_name, "query": signal.meddra_pt})
+    # Guarantee successful, signal-specific evidence before persisting any draft.
+    verified: dict[str, dict[str, Any]] = {}
+    for name in ("get_statistics", "get_case_breakdown", "search_label"):
+        result = _latest_verified_evidence(trace_log, name, signal.generic_drug_name, signal.meddra_pt)
+        if result is None:
+            args = {"drug": signal.generic_drug_name}
+            args["query" if name == "search_label" else "event"] = signal.meddra_pt
+            tool_map[name].invoke(args)
+            result = _latest_verified_evidence(trace_log, name, signal.generic_drug_name, signal.meddra_pt)
+        if result is None:
+            raise RuntimeError(f"Required evidence tool {name} failed; assessment not saved.")
+        verified[name] = result
 
-    # Extract gathered evidence from trace_log
-    stats_data: dict[str, Any] = {}
-    breakdown_data: dict[str, Any] = {}
-    citations_data: list[dict[str, Any]] = []
-    draft_step: dict[str, Any] | None = None
+    stats_data = verified["get_statistics"]
+    breakdown_data = verified["get_case_breakdown"]
+    citations_data = verified["search_label"]["citations"]
+    draft = _build_verified_draft(signal, stats_data, breakdown_data, citations_data)
 
-    for step in trace_log:
-        if step["tool"] == "get_statistics" and isinstance(step.get("output"), dict):
-            stats_data = step["output"]
-        elif step["tool"] == "get_case_breakdown" and isinstance(step.get("output"), dict):
-            breakdown_data = step["output"]
-        elif step["tool"] == "search_label" and isinstance(step.get("output"), dict):
-            citations_data = step["output"].get("citations", [])
-        elif step["tool"] == "save_assessment_draft" and isinstance(step.get("input"), dict):
-            draft_step = step["input"]
-
-    # Determine listedness and recommendation deterministically if save_assessment_draft wasn't called by LLM
-    exact_match = any(
-        signal.meddra_pt.lower() in c.get("content", "").lower() for c in citations_data
-    )
-    if draft_step:
-        listedness = draft_step["listedness_status"]
-        recommendation = draft_step["recommendation"]
-        rationale = draft_step["rationale"]
-    else:
-        listedness = "Listed" if exact_match else ("Partially Listed" if citations_data else "Unlisted")
-        prr_val = stats_data.get("prr", signal.latest_prr)
-        ror_val = stats_data.get("ror", signal.latest_ror)
-        cases_val = stats_data.get("contingency_table", {}).get("a", signal.case_count)
-        serious_val = breakdown_data.get("serious_count", 0)
-        death_val = breakdown_data.get("death_count", 0)
-
-        if listedness == "Unlisted" and prr_val >= 2.0 and cases_val >= 3:
-            recommendation = "Recommend Escalation"
-        elif death_val > 0 or (prr_val >= 5.0 and serious_val >= 5):
-            recommendation = "Recommend Escalation"
-        else:
-            recommendation = "Continue Monitoring"
-
-        citation_str = (
-            ", ".join(f"{c['section_name']} (Set ID: {c['set_id']}, chunk {c['chunk_index']})" for c in citations_data[:2])
-            if citations_data
-            else "No matching warning or adverse reaction text found in ingested SPL label."
-        )
-        rationale = (
-            f"Disproportionality analysis for {signal.generic_drug_name} and '{signal.meddra_pt}' shows "
-            f"PRR = {prr_val} (95% CI: {stats_data.get('prr_95_ci')}) and ROR = {ror_val} across {cases_val} cases "
-            f"({serious_val} serious, {death_val} fatal). Label verification status: {listedness}. "
-            f"Evidence: {citation_str}. Note: FAERS spontaneous reports indicate statistical disproportionality "
-            f"and require physician clinical review before regulatory escalation."
-        )
-        tool_map["save_assessment_draft"].invoke(
-            {
-                "listedness_status": listedness,
-                "recommendation": recommendation,
-                "rationale": rationale,
-                "citations_summary": citation_str,
-            }
-        )
+    # Execute the save tool exactly once, using only server-verified fields.
+    tool_map["save_assessment_draft"].invoke(draft)
+    listedness = draft["listedness_status"]
+    recommendation = draft["recommendation"]
+    rationale = draft["rationale"]
 
     assessment = SignalAssessment(
         signal_id=signal.id,

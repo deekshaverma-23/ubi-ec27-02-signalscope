@@ -3,6 +3,8 @@ import { Link, NavLink, useNavigate } from "react-router-dom";
 import { Activity, CheckCircle2, LogOut, Menu, MessageSquareText, ShieldAlert, X } from "lucide-react";
 import { getStoredUser, logoutUser } from "../api/client";
 
+const DATA_MODE = import.meta.env.VITE_DATA_MODE || "unverified";
+
 export default function Layout({ children }) {
   const user = getStoredUser();
   const navigate = useNavigate();
@@ -131,10 +133,18 @@ export default function Layout({ children }) {
         )}
       </header>
 
+      <div role="note" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
+        <div className="max-w-7xl mx-auto">
+          {DATA_MODE === "synthetic_seeded"
+            ? "Synthetic demo dataset (configured mode) — artificial safety reports and seeded reference labels. Not verified FDA evidence."
+            : "Dataset provenance not confirmed by the UI. Verify the ingestion manifest; the data may be synthetic or contain seeded reference labels."}
+        </div>
+      </div>
+
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">{children}</main>
 
       <footer className="bg-white border-t border-slate-200 py-4 px-4 text-center text-xs text-slate-500">
-        SignalScope Pharmacovigilance Decision Support (openFDA FAERS + SPL Labels) — Statistical
+        SignalScope Pharmacovigilance Decision Support — Statistical
         disproportionality does not establish causality. Not medical advice.
       </footer>
     </div>

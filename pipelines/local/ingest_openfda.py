@@ -9,6 +9,8 @@ import json
 import logging
 import os
 import random
+import re
+import tempfile
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -227,6 +229,8 @@ def generate_quarter_windows(start_date: str, end_date: str) -> list[tuple[str, 
     """Splits [start_date, end_date] (YYYYMMDD) into calendar quarter windows."""
     start_dt = datetime.strptime(start_date, "%Y%m%d")
     end_dt = datetime.strptime(end_date, "%Y%m%d")
+    if start_dt > end_dt:
+        raise ValueError("OPENFDA_START_DATE must not be after OPENFDA_END_DATE")
 
     quarters: list[tuple[str, str, str]] = []
     year = start_dt.year
@@ -263,7 +267,11 @@ def _fetch_with_retry(url: str, params: dict[str, Any], max_retries: int = 3) ->
             if resp.status_code == 200:
                 return resp.json()
             if resp.status_code == 404:
-                return {"results": []}
+                # Preserve the API error payload when it is JSON.
+                try:
+                    return resp.json()
+                except ValueError:
+                    return {"results": []}
             if resp.status_code == 429:
                 wait = 2 ** (attempt + 1)
                 logger.warning(f"openFDA rate limit (429), sleeping {wait}s")
@@ -271,7 +279,7 @@ def _fetch_with_retry(url: str, params: dict[str, Any], max_retries: int = 3) ->
             else:
                 logger.warning(f"openFDA HTTP {resp.status_code} on attempt {attempt + 1}")
         except requests.RequestException as exc:
-            logger.warning(f"Request failed on attempt {attempt + 1}: {exc}")
+            logger.warning(f"Request failed on attempt {attempt + 1}: {type(exc).__name__}")
             time.sleep(1.5 ** attempt)
     return None
 
@@ -283,6 +291,7 @@ def fetch_drug_events_openfda(
     q_end: str,
     api_key: str | None = None,
     max_records: int = 800,
+    raw_dir: Path | None = None,
 ) -> list[dict[str, Any]] | None:
     """Fetches up to `max_records` FAERS reports for a drug in a single quarter."""
     records: list[dict[str, Any]] = []
@@ -306,6 +315,12 @@ def fetch_drug_events_openfda(
         if payload is None:
             return None  # Trigger synthetic fallback if network/API blocked
 
+        if raw_dir is not None:
+            raw_dir.mkdir(parents=True, exist_ok=True)
+            (raw_dir / f"{drug}_{q_label}_{skip:05d}.json").write_text(
+                json.dumps(payload, ensure_ascii=False), encoding="utf-8"
+            )
+
         batch = payload.get("results", [])
         if not batch:
             break
@@ -320,8 +335,31 @@ def fetch_drug_events_openfda(
     return records
 
 
-def fetch_drug_label_openfda(drug: str, api_key: str | None = None) -> dict[str, Any]:
-    """Fetches openFDA SPL label sections (boxed_warning, warnings_and_precautions, adverse_reactions)."""
+def get_seeded_reference_label(drug: str) -> dict[str, Any]:
+    """Return the existing project label fixture, NOT a verified FDA SPL."""
+    fb = SYNTHETIC_LABELS.get(
+        drug.lower(),
+        {"boxed_warning": [], "warnings_and_precautions": [], "adverse_reactions": []},
+    )
+    return {
+        "drug_name": drug.lower(),
+        "set_id": f"seed-set-{drug.lower()}",
+        "spl_id": f"seed-spl-{drug.lower()}",
+        "effective_time": None,
+        "brand_names": [drug.capitalize()],
+        "boxed_warning": fb["boxed_warning"],
+        "warnings_and_precautions": fb["warnings_and_precautions"],
+        "adverse_reactions": fb["adverse_reactions"],
+        "source": "seeded_reference_label",
+        "is_openfda_label": False,
+        "source_url": None,
+    }
+
+
+def fetch_drug_label_openfda(
+    drug: str, api_key: str | None = None, raw_dir: Path | None = None
+) -> dict[str, Any]:
+    """Fetch and preserve the live SPL response; extract fields for RAG."""
     params: dict[str, Any] = {
         "search": f'openfda.generic_name:"{drug}"',
         "limit": 1,
@@ -330,6 +368,12 @@ def fetch_drug_label_openfda(drug: str, api_key: str | None = None) -> dict[str,
         params["api_key"] = api_key
 
     payload = _fetch_with_retry(OPENFDA_LABEL_URL, params)
+    if payload is not None and raw_dir is not None:
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        (raw_dir / f"{drug}.json").write_text(
+            json.dumps(payload, ensure_ascii=False), encoding="utf-8"
+        )
+
     if payload and payload.get("results"):
         res = payload["results"][0]
         openfda_meta = res.get("openfda", {})
@@ -337,27 +381,17 @@ def fetch_drug_label_openfda(drug: str, api_key: str | None = None) -> dict[str,
             "drug_name": drug.lower(),
             "set_id": res.get("set_id", f"openfda-{drug}"),
             "spl_id": res.get("id", f"spl-{drug}"),
-            "effective_time": res.get("effective_time", "20250101"),
+            "effective_time": res.get("effective_time"),
             "brand_names": openfda_meta.get("brand_name", [drug.capitalize()]),
             "boxed_warning": res.get("boxed_warning", []),
             "warnings_and_precautions": res.get("warnings_and_precautions", res.get("warnings", [])),
             "adverse_reactions": res.get("adverse_reactions", []),
             "source": "openfda_live",
+            "is_openfda_label": True,
+            "source_url": OPENFDA_LABEL_URL,
         }
 
-    # Deterministic fallback label
-    fb = SYNTHETIC_LABELS.get(drug.lower(), {"boxed_warning": [], "warnings_and_precautions": [], "adverse_reactions": []})
-    return {
-        "drug_name": drug.lower(),
-        "set_id": f"seed-set-{drug.lower()}",
-        "spl_id": f"seed-spl-{drug.lower()}",
-        "effective_time": "20250101",
-        "brand_names": [drug.capitalize()],
-        "boxed_warning": fb["boxed_warning"],
-        "warnings_and_precautions": fb["warnings_and_precautions"],
-        "adverse_reactions": fb["adverse_reactions"],
-        "source": "seeded_reference_label",
-    }
+    return get_seeded_reference_label(drug)
 
 
 def generate_synthetic_faers_for_quarter(
@@ -365,7 +399,7 @@ def generate_synthetic_faers_for_quarter(
     q_label: str,
     q_start: str,
     q_end: str,
-    num_reports: int = 400,
+    num_reports: int = 625,
     seed: int = 42,
 ) -> list[dict[str, Any]]:
     """
@@ -375,7 +409,9 @@ def generate_synthetic_faers_for_quarter(
     rng = random.Random(f"{seed}-{drug}-{q_label}")
     start_dt = datetime.strptime(q_start, "%Y%m%d")
     end_dt = datetime.strptime(q_end, "%Y%m%d")
-    span_days = max(1, (end_dt - start_dt).days)
+    span_days = (end_dt - start_dt).days
+    if span_days < 0:
+        raise ValueError("Quarter start date must not be after end date")
 
     profile = SYNTHETIC_SIGNAL_PROFILES.get(drug.lower(), [("Nausea", 0.15, False), ("Headache", 0.15, False)])
     background_events = [
@@ -391,10 +427,10 @@ def generate_synthetic_faers_for_quarter(
 
     reports: list[dict[str, Any]] = []
     for idx in range(num_reports):
-        report_id = f"SYN-{drug[:4].upper()}-{q_label}-{idx:05d}"
+        report_id = f"SYN-{drug.upper()}-{q_label}-{idx:05d}"
         recv_date = (start_dt + timedelta(days=rng.randint(0, span_days))).strftime("%Y%m%d")
 
-        # Choose 1-3 reactions per report so 10 drugs * 8 quarters * 350 reports * ~1.9 reactions >= 53,000 rows
+        # 10 drugs x 8 quarters x 625 reports = 50,000 unique reports before reaction expansion.
         chosen_reactions: list[dict[str, Any]] = []
         is_serious = False
 
@@ -437,16 +473,48 @@ def generate_synthetic_faers_for_quarter(
                 "reaction": chosen_reactions,
             },
         }
+        # A synthetic fatal reaction outcome must have a report-level death flag.
+        # A death flag does not imply that every reaction in that report was fatal.
+        # Keep the original seeded report/reaction selection and seriousness flags.
+        # Where the independently generated outcome conflicts, use "Unknown".
+        if record["seriousnessdeath"] != "1":
+            for reaction in chosen_reactions:
+                if reaction["reactionoutcome"] == "5":
+                    reaction["reactionoutcome"] = "6"
+
         reports.append(record)
 
         # Inject 2% duplicate version records to validate Silver version deduplication
         if idx % 50 == 0:
-            json.loads(json.dumps(record))
             newer = json.loads(json.dumps(record))
             newer["safetyreportversion"] = "2"
             reports.append(newer)
 
     return reports
+
+
+def _publish_bronze(staging: Path, bronze: Path) -> None:
+    """Replace only pipeline-owned outputs; restore prior outputs if installation fails."""
+    bronze.mkdir(parents=True, exist_ok=True)
+    backup = staging / "backup"
+    backup.mkdir()
+    old_names: list[str] = []
+    new_names: list[str] = []
+    names = ("faers_events", "drug_labels", "raw", "manifest.json")
+    try:
+        for name in names:
+            if (bronze / name).exists():
+                (bronze / name).rename(backup / name)
+                old_names.append(name)
+        for name in names:
+            (staging / name).rename(bronze / name)
+            new_names.append(name)
+    except Exception:
+        for name in reversed(new_names):
+            (bronze / name).rename(staging / name)
+        for name in reversed(old_names):
+            (backup / name).rename(bronze / name)
+        raise
 
 
 def run_ingestion(
@@ -456,66 +524,128 @@ def run_ingestion(
     data_dir: str | None = None,
     use_synthetic: bool | None = None,
 ) -> dict[str, Any]:
-    """Ingests Bronze FAERS event JSONs and Drug Label JSONs idempotently."""
-    target_drugs = drugs or [
-        d.strip().lower()
-        for d in os.getenv("TARGET_DRUGS", ",".join(DEFAULT_DRUGS)).split(",")
-        if d.strip()
-    ]
-    s_date = start_date or os.getenv("OPENFDA_START_DATE", "20240101")
-    e_date = end_date or os.getenv("OPENFDA_END_DATE", "20251231")
-    base_dir = Path(data_dir or os.getenv("DATA_DIR", "./data"))
+    """Collect a single-source FAERS cohort and separately track SPL provenance."""
+    configured_drugs = os.getenv("TARGET_DRUGS") or ",".join(DEFAULT_DRUGS)
+    requested_drugs = drugs if drugs is not None else configured_drugs.split(",")
+    target_drugs = list(dict.fromkeys(d.strip().lower() for d in requested_drugs if d.strip()))
+    if not target_drugs or any(not re.fullmatch(r"[a-z0-9][a-z0-9 _-]*", d) for d in target_drugs):
+        raise ValueError("TARGET_DRUGS must contain valid generic drug names")
+
+    s_date = start_date or os.getenv("OPENFDA_START_DATE") or "20240101"
+    e_date = end_date or os.getenv("OPENFDA_END_DATE") or "20251231"
+    if not re.fullmatch(r"[0-9]{8}", s_date) or not re.fullmatch(r"[0-9]{8}", e_date):
+        raise ValueError("Ingestion dates must have format YYYYMMDD")
+    quarters = generate_quarter_windows(s_date, e_date)
+    base_dir = Path(data_dir or os.getenv("DATA_DIR") or "./data")
+    base_dir.mkdir(parents=True, exist_ok=True)
     force_synthetic = (
         use_synthetic
         if use_synthetic is not None
-        else os.getenv("USE_SYNTHETIC_FALLBACK", "false").lower() == "true"
+        else os.getenv("USE_SYNTHETIC_FALLBACK", "false").strip().lower() == "true"
     )
     api_key = os.getenv("OPENFDA_API_KEY") or None
-
-    bronze_events_dir = base_dir / "bronze" / "faers_events"
-    bronze_labels_dir = base_dir / "bronze" / "drug_labels"
-    bronze_events_dir.mkdir(parents=True, exist_ok=True)
-    bronze_labels_dir.mkdir(parents=True, exist_ok=True)
-
-    quarters = generate_quarter_windows(s_date, e_date)
-    total_reports = 0
+    fallback_reason: str | None = None
     mode_used = "synthetic_seeded" if force_synthetic else "openfda_live"
 
-    for drug in target_drugs:
-        # 1. Drug Label
-        label_doc = fetch_drug_label_openfda(drug, api_key=api_key)
-        label_path = bronze_labels_dir / f"{drug}.json"
-        label_path.write_text(json.dumps(label_doc, indent=2), encoding="utf-8")
+    # Stage a complete run. Existing Bronze files remain intact if collection fails.
+    with tempfile.TemporaryDirectory(prefix=".bronze-stage-", dir=base_dir) as tmp:
+        staging = Path(tmp)
+        events_dir = staging / "faers_events"
+        labels_dir = staging / "drug_labels"
+        raw_dir = staging / "raw"
+        event_pages_dir = raw_dir / "faers_pages"
+        label_responses_dir = raw_dir / "label_responses"
+        for directory in (events_dir, labels_dir, event_pages_dir, label_responses_dir):
+            directory.mkdir(parents=True, exist_ok=True)
 
-        # 2. FAERS Events per quarter
-        for q_label, q_start, q_end in quarters:
-            out_file = bronze_events_dir / f"{drug}_{q_label}.json"
-            records: list[dict[str, Any]] | None = None
+        # Live ingestion: never add artificial reports to individual failed batches.
+        if not force_synthetic:
+            for drug in target_drugs:
+                for q_label, q_start, q_end in quarters:
+                    records = fetch_drug_events_openfda(
+                        drug, q_label, q_start, q_end, api_key=api_key, raw_dir=event_pages_dir
+                    )
+                    if not records:
+                        fallback_reason = f"No usable live FAERS records for {drug} in {q_label}"
+                        break
+                    (events_dir / f"{drug}_{q_label}.json").write_text(
+                        json.dumps(records, ensure_ascii=False), encoding="utf-8"
+                    )
+                if fallback_reason:
+                    break
 
-            if not force_synthetic:
-                records = fetch_drug_events_openfda(drug, q_label, q_start, q_end, api_key=api_key)
-
-            if records is None or (not force_synthetic and len(records) == 0):
+        # When any live batch fails, replace the entire active cohort with seeded data.
+        # Previously fetched API pages remain separate in raw/faers_pages for provenance only.
+        if force_synthetic or fallback_reason:
+            if fallback_reason:
                 mode_used = "synthetic_seeded_fallback"
-                records = generate_synthetic_faers_for_quarter(drug, q_label, q_start, q_end)
+                logger.warning(f"{fallback_reason}; generating a wholly synthetic FAERS cohort")
+            for drug in target_drugs:
+                for q_label, q_start, q_end in quarters:
+                    records = generate_synthetic_faers_for_quarter(drug, q_label, q_start, q_end)
+                    (events_dir / f"{drug}_{q_label}.json").write_text(
+                        json.dumps(records, ensure_ascii=False), encoding="utf-8"
+                    )
 
-            out_file.write_text(json.dumps(records), encoding="utf-8")
+        # A forced synthetic run must make no FDA HTTP requests, including label requests.
+        # Live/automatic fallback runs may still retrieve genuine labels independently.
+        label_sources: dict[str, str] = {}
+        for drug in target_drugs:
+            label_doc = (
+                get_seeded_reference_label(drug)
+                if force_synthetic
+                else fetch_drug_label_openfda(drug, api_key=api_key, raw_dir=label_responses_dir)
+            )
+            (labels_dir / f"{drug}.json").write_text(
+                json.dumps(label_doc, indent=2, ensure_ascii=False), encoding="utf-8"
+            )
+            label_sources[drug] = label_doc["source"]
+
+        # Record exactly which input files and sources belong to the active dataset.
+        total_reports = 0
+        report_ids: set[str] = set()
+        event_files: list[dict[str, Any]] = []
+        for path in sorted(events_dir.glob("*.json")):
+            records = json.loads(path.read_text(encoding="utf-8"))
             total_reports += len(records)
+            report_ids.update(str(r["safetyreportid"]) for r in records if r.get("safetyreportid"))
+            event_files.append({"file": path.name, "source": mode_used, "report_records": len(records)})
 
-    manifest = {
-        "ingested_at_utc": datetime.now(timezone.utc).isoformat(),
-        "source_event_url": OPENFDA_EVENT_URL,
-        "source_label_url": OPENFDA_LABEL_URL,
-        "license": "U.S. FDA Public Domain (openFDA Terms of Service)",
-        "mode": mode_used,
-        "drugs": target_drugs,
-        "quarters": [q[0] for q in quarters],
-        "start_date": s_date,
-        "end_date": e_date,
-        "total_bronze_reports": total_reports,
-    }
-    (base_dir / "bronze" / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    logger.info(f"Bronze ingestion complete: {total_reports} reports across {len(target_drugs)} drugs ({mode_used})")
+        manifest = {
+            "ingested_at_utc": datetime.now(timezone.utc).isoformat(),
+            "source_event_url": OPENFDA_EVENT_URL,
+            "source_label_url": OPENFDA_LABEL_URL,
+            "license": (
+                "U.S. FDA Public Domain (openFDA Terms of Service)"
+                if mode_used == "openfda_live"
+                else "Project-generated synthetic test data; not FDA patient reports"
+            ),
+            "mode": mode_used,
+            "is_synthetic_events": mode_used != "openfda_live",
+            "fallback_reason": fallback_reason,
+            "synthetic_seed": 42 if mode_used != "openfda_live" else None,
+            "drugs": target_drugs,
+            "quarters": [q[0] for q in quarters],
+            "start_date": s_date,
+            "end_date": e_date,
+            "total_bronze_reports": total_reports,
+            "unique_report_ids": len(report_ids),
+            "event_files": event_files,
+            "label_sources": label_sources,
+            "all_labels_from_openfda": all(v == "openfda_live" for v in label_sources.values()),
+            "raw_api_event_pages_used": mode_used == "openfda_live",
+            "raw_api_event_pages_count": len(list(event_pages_dir.glob("*.json"))),
+            "raw_api_label_responses_count": len(list(label_responses_dir.glob("*.json"))),
+        }
+        (staging / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        _publish_bronze(staging, base_dir / "bronze")
+
+    logger.info(
+        f"Bronze ingestion complete: {total_reports} raw records; "
+        f"{len(report_ids)} unique report IDs; {len(target_drugs)} drugs; "
+        f"{len(quarters)} quarters; mode={mode_used}"
+    )
+    logger.info(f"Label sources: {label_sources}")
     return manifest
 
 

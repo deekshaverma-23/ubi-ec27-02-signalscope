@@ -62,6 +62,7 @@ export default function SignalDetailPage() {
   }, [signalId]);
 
   const handleRunAgent = async () => {
+    if (agentRunning || !["New", "Under Review"].includes(signal?.status)) return;
     setAgentRunning(true);
     setError("");
     try {
@@ -114,14 +115,20 @@ export default function SignalDetailPage() {
           <p className="text-xs text-slate-500 mt-1">Current Triage Status: {signal.status}</p>
         </div>
 
-        <button
-          onClick={handleRunAgent}
-          disabled={agentRunning}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-semibold rounded-xl shadow-sm transition"
-        >
-          <Bot className="w-4 h-4" />
-          {agentRunning ? "Running Assessment Agent..." : "Draft Assessment with AI Agent"}
-        </button>
+        {["New", "Under Review"].includes(signal.status) ? (
+          <button
+            onClick={handleRunAgent}
+            disabled={agentRunning}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-semibold rounded-xl shadow-sm transition"
+          >
+            <Bot className="w-4 h-4" />
+            {agentRunning ? "Running Assessment Agent..." : "Draft Assessment with AI Agent"}
+          </button>
+        ) : (
+          <Link to="/assessments" className="inline-flex items-center justify-center gap-2 px-4 py-2.5 border border-indigo-200 bg-indigo-50 text-indigo-700 text-sm font-semibold rounded-xl">
+            View assessments
+          </Link>
+        )}
       </div>
 
       {/* Key Metric Cards */}
@@ -149,11 +156,11 @@ export default function SignalDetailPage() {
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200">
-          <p className="text-xs text-slate-500">Serious / Hospitalized / Fatal</p>
+          <p className="text-xs text-slate-500">Serious / Hospitalized / Death flag</p>
           <p className="text-2xl font-bold text-rose-700 mt-1">
             {cum.serious_count} / {cum.hospitalization_count} / {cum.death_count}
           </p>
-          <p className="text-xs text-slate-500 mt-1">Deterministic FAERS seriousness flags</p>
+          <p className="text-xs text-slate-500 mt-1">Report-level seriousness flags</p>
         </div>
       </div>
 
@@ -184,7 +191,7 @@ export default function SignalDetailPage() {
           </table>
 
           <div>
-            <h3 className="text-xs font-semibold text-slate-700 mb-2">Reaction Outcomes</h3>
+            <h3 className="text-xs font-semibold text-slate-700 mb-2">Reaction Outcomes (reaction-level)</h3>
             <div className="space-y-1">
               {Object.entries(cum.outcome_breakdown || {}).map(([label, count]) => (
                 <div key={label} className="flex justify-between text-xs text-slate-600">

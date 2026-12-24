@@ -150,6 +150,9 @@ def test_ac04_ac06_ac11_ac13_agent_draft_and_physician_approval_gate(client: Tes
     assert len(draft_data["citations"]) >= 1
     assert len(draft_data["tool_trace"]) >= 3
 
+    duplicate_draft = client.post(f"/assessments/{signal_id}/draft", headers=analyst_headers)
+    assert duplicate_draft.status_code == 409
+
     # 2. AC-11: Analyst attempts to approve -> MUST return HTTP 403 Forbidden
     forbidden_resp = client.post(
         f"/assessments/{assessment_id}/decision",
@@ -179,6 +182,21 @@ def test_ac04_ac06_ac11_ac13_agent_draft_and_physician_approval_gate(client: Tes
 
     sig_check = client.get(f"/signals/{signal_id}", headers=physician_headers).json()
     assert sig_check["status"] == "Escalated"
+
+    # Finalized signals cannot be silently reopened through the draft endpoint.
+    reopen = client.post(f"/assessments/{signal_id}/draft", headers=analyst_headers)
+    assert reopen.status_code == 409
+    repeated_decision = client.post(
+        f"/assessments/{assessment_id}/decision",
+        headers=physician_headers,
+        json={
+            "decision": "Approved",
+            "target_signal_status": "Escalated",
+            "physician_notes": "Duplicate decision regression test.",
+        },
+    )
+    assert repeated_decision.status_code == 409
+    assert client.get(f"/signals/{signal_id}", headers=analyst_headers).json()["status"] == "Escalated"
 
     with SessionLocal() as db:
         audit = (

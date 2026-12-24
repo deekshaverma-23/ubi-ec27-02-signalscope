@@ -62,9 +62,26 @@ def draft_signal_assessment(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> AssessmentResponse:
-    signal = db.get(Signal, signal_id)
+    # Serialize draft creation and physician decisions for this signal.
+    signal = db.get(Signal, signal_id, with_for_update=True)
     if not signal:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Signal not found.")
+
+    if signal.status not in {"New", "Under Review"}:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Cannot draft an assessment while signal status is '{signal.status}'.",
+        )
+    pending = db.scalar(
+        select(SignalAssessment.id)
+        .where(SignalAssessment.signal_id == signal.id, SignalAssessment.status == "Pending Approval")
+        .limit(1)
+    )
+    if pending is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This signal already has a pending assessment to review.",
+        )
 
     assessment = run_signal_assessment_agent(
         db=db,
@@ -103,15 +120,23 @@ def decide_assessment(
     if not assessment:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assessment not found.")
 
+    # Lock the signal first (same lock order as draft creation) and refresh
+    # the assessment so concurrent decisions cannot use an obsolete status.
+    signal = db.get(Signal, assessment.signal_id, with_for_update=True)
+    if not signal:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Linked signal not found.")
+    db.refresh(assessment, with_for_update=True)
+
     if assessment.status != "Pending Approval":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Assessment is already finalized with status '{assessment.status}'.",
         )
-
-    signal = db.get(Signal, assessment.signal_id)
-    if not signal:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Linked signal not found.")
+    if signal.status != "Pending Approval":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Linked signal is not awaiting approval (status: '{signal.status}').",
+        )
 
     # Enforce logical consistency between decision and target status
     if payload.decision == "Rejected" and payload.target_signal_status == "Escalated":

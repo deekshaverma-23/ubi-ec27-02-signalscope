@@ -101,8 +101,8 @@ def load_all_to_postgres(data_dir: str | None = None, database_url: str | None =
             conn.execute(
                 text(
                     """
-                    INSERT INTO drugs (generic_name, brand_names, spl_set_id)
-                    VALUES (:generic_name, :brand_names, :spl_set_id)
+                    INSERT INTO drugs (generic_name, brand_names, spl_set_id, created_at)
+                    VALUES (:generic_name, :brand_names, :spl_set_id, CURRENT_TIMESTAMP)
                     ON CONFLICT (generic_name) DO UPDATE
                     SET brand_names = EXCLUDED.brand_names,
                         spl_set_id = EXCLUDED.spl_set_id
@@ -121,8 +121,8 @@ def load_all_to_postgres(data_dir: str | None = None, database_url: str | None =
             conn.execute(
                 text(
                     """
-                    INSERT INTO events (meddra_pt)
-                    VALUES (:meddra_pt)
+                    INSERT INTO events (meddra_pt, created_at)
+                    VALUES (:meddra_pt, CURRENT_TIMESTAMP)
                     ON CONFLICT (meddra_pt) DO NOTHING
                     """
                 ),
@@ -178,14 +178,17 @@ def load_all_to_postgres(data_dir: str | None = None, database_url: str | None =
                 text(
                     """
                     INSERT INTO signals (
-                        generic_drug_name, meddra_pt, latest_prr, latest_ror, case_count, status
+                        generic_drug_name, meddra_pt, latest_prr,
+                        latest_ror, case_count, status, created_at, updated_at
                     ) VALUES (
-                        :generic_drug_name, :meddra_pt, :prr, :ror, :a_count, 'New'
+                        :generic_drug_name, :meddra_pt, :prr,
+                        :ror, :a_count, 'New', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
                     )
                     ON CONFLICT (generic_drug_name, meddra_pt) DO UPDATE SET
                         latest_prr = EXCLUDED.latest_prr,
                         latest_ror = EXCLUDED.latest_ror,
-                        case_count = EXCLUDED.case_count
+                        case_count = EXCLUDED.case_count,
+                        updated_at = CURRENT_TIMESTAMP
                     """
                 ),
                 row,

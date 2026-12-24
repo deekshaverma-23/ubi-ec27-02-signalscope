@@ -88,7 +88,7 @@ export default function SignalDashboardPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Candidate Safety Signals</h1>
           <p className="text-sm text-slate-600">
-            Disproportionality screening across openFDA FAERS reports (PRR & ROR)
+            Disproportionality screening across loaded safety reports (PRR & ROR)
           </p>
         </div>
 

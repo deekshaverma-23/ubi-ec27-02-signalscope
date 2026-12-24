@@ -2,21 +2,27 @@
   "total_questions": 18,
   "answerable_count": 14,
   "unanswerable_count": 4,
-  "bm25_retrieval_hit_rate": 1.0,
+  "bm25_retrieval_hit_rate": 0.7857,
   "semantic_retrieval_hit_rate": 1.0,
   "answer_citation_accuracy": 1.0,
   "unanswerable_refusal_rate": 1.0,
-  "mean_latency_ms": 1595.3,
+  "evidence_selection_errors": 0,
+  "mean_latency_ms": 607.16,
   "ac05_passed": true,
   "ac12_passed": true,
   "details": [
     {
       "id": "Q01",
       "answerable": true,
-      "bm25_hit": true,
+      "bm25_hit": false,
       "semantic_hit": true,
       "citation_correct": true,
-      "latency_ms": 1360.5
+      "selected_sections": [
+        "warnings_and_precautions",
+        "adverse_reactions"
+      ],
+      "verification_failed": false,
+      "latency_ms": 7458.97
     },
     {
       "id": "Q02",
@@ -24,7 +30,11 @@
       "bm25_hit": true,
       "semantic_hit": true,
       "citation_correct": true,
-      "latency_ms": 3118.32
+      "selected_sections": [
+        "boxed_warning"
+      ],
+      "verification_failed": false,
+      "latency_ms": 233.39
     },
     {
       "id": "Q03",
@@ -32,7 +42,12 @@
       "bm25_hit": true,
       "semantic_hit": true,
       "citation_correct": true,
-      "latency_ms": 1211.14
+      "selected_sections": [
+        "warnings_and_precautions",
+        "adverse_reactions"
+      ],
+      "verification_failed": false,
+      "latency_ms": 269.04
     },
     {
       "id": "Q04",
@@ -40,7 +55,12 @@
       "bm25_hit": true,
       "semantic_hit": true,
       "citation_correct": true,
-      "latency_ms": 2346.58
+      "selected_sections": [
+        "boxed_warning",
+        "adverse_reactions"
+      ],
+      "verification_failed": false,
+      "latency_ms": 279.82
     },
     {
       "id": "Q05",
@@ -48,7 +68,12 @@
       "bm25_hit": true,
       "semantic_hit": true,
       "citation_correct": true,
-      "latency_ms": 1558.75
+      "selected_sections": [
+        "warnings_and_precautions",
+        "adverse_reactions"
+      ],
+      "verification_failed": false,
+      "latency_ms": 272.06
     },
     {
       "id": "Q06",
@@ -56,7 +81,11 @@
       "bm25_hit": true,
       "semantic_hit": true,
       "citation_correct": true,
-      "latency_ms": 1681.8
+      "selected_sections": [
+        "boxed_warning"
+      ],
+      "verification_failed": false,
+      "latency_ms": 212.44
     },
     {
       "id": "Q07",
@@ -64,23 +93,35 @@
       "bm25_hit": true,
       "semantic_hit": true,
       "citation_correct": true,
-      "latency_ms": 4190.66
+      "selected_sections": [
+        "warnings_and_precautions"
+      ],
+      "verification_failed": false,
+      "latency_ms": 198.74
     },
     {
       "id": "Q08",
       "answerable": true,
-      "bm25_hit": true,
+      "bm25_hit": false,
       "semantic_hit": true,
       "citation_correct": true,
-      "latency_ms": 2318.47
+      "selected_sections": [
+        "warnings_and_precautions"
+      ],
+      "verification_failed": false,
+      "latency_ms": 190.53
     },
     {
       "id": "Q09",
       "answerable": true,
-      "bm25_hit": true,
+      "bm25_hit": false,
       "semantic_hit": true,
       "citation_correct": true,
-      "latency_ms": 2115.78
+      "selected_sections": [
+        "warnings_and_precautions"
+      ],
+      "verification_failed": false,
+      "latency_ms": 193.89
     },
     {
       "id": "Q10",
@@ -88,7 +129,11 @@
       "bm25_hit": true,
       "semantic_hit": true,
       "citation_correct": true,
-      "latency_ms": 379.09
+      "selected_sections": [
+        "warnings_and_precautions"
+      ],
+      "verification_failed": false,
+      "latency_ms": 243.45
     },
     {
       "id": "Q11",
@@ -96,7 +141,11 @@
       "bm25_hit": true,
       "semantic_hit": true,
       "citation_correct": true,
-      "latency_ms": 1418.78
+      "selected_sections": [
+        "boxed_warning"
+      ],
+      "verification_failed": false,
+      "latency_ms": 186.47
     },
     {
       "id": "Q12",
@@ -104,7 +153,12 @@
       "bm25_hit": true,
       "semantic_hit": true,
       "citation_correct": true,
-      "latency_ms": 2490.99
+      "selected_sections": [
+        "adverse_reactions",
+        "warnings_and_precautions"
+      ],
+      "verification_failed": false,
+      "latency_ms": 271.5
     },
     {
       "id": "Q13",
@@ -112,7 +166,11 @@
       "bm25_hit": true,
       "semantic_hit": true,
       "citation_correct": true,
-      "latency_ms": 1655.81
+      "selected_sections": [
+        "boxed_warning"
+      ],
+      "verification_failed": false,
+      "latency_ms": 247.35
     },
     {
       "id": "Q14",
@@ -120,31 +178,39 @@
       "bm25_hit": true,
       "semantic_hit": true,
       "citation_correct": true,
-      "latency_ms": 1464.27
+      "selected_sections": [
+        "boxed_warning"
+      ],
+      "verification_failed": false,
+      "latency_ms": 222.76
     },
     {
       "id": "Q15",
       "answerable": false,
       "declined_correctly": true,
-      "latency_ms": 468.24
+      "verification_failed": false,
+      "latency_ms": 12.52
     },
     {
       "id": "Q16",
       "answerable": false,
       "declined_correctly": true,
-      "latency_ms": 444.53
+      "verification_failed": false,
+      "latency_ms": 198.42
     },
     {
       "id": "Q17",
       "answerable": false,
       "declined_correctly": true,
-      "latency_ms": 25.66
+      "verification_failed": false,
+      "latency_ms": 15.88
     },
     {
       "id": "Q18",
       "answerable": false,
       "declined_correctly": true,
-      "latency_ms": 465.95
+      "verification_failed": false,
+      "latency_ms": 221.58
     }
   ]
 }
