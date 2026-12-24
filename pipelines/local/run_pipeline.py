@@ -9,7 +9,6 @@ import logging
 import time
 
 from backend.app.db.init_db import init_database
-from backend.app.db.seed import seed_demo_users
 from pipelines.local.bronze_to_silver import run_bronze_to_silver
 from pipelines.local.ingest_openfda import run_ingestion
 from pipelines.local.load_postgres import load_all_to_postgres
@@ -29,9 +28,8 @@ def main() -> None:
     args = parser.parse_args()
 
     t0 = time.perf_counter()
-    logger.info("Step 0/5: Initializing PostgreSQL schema & seeding demo users...")
+    logger.info("Step 0/5: Initializing PostgreSQL schema...")
     init_database()
-    seed_demo_users()
 
     if not args.skip_ingest:
         logger.info("Step 1/5: Ingesting openFDA FAERS & SPL Labels into Bronze...")
