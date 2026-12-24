@@ -1,30 +1,22 @@
-# ADR-002: Unified PostgreSQL + `pgvector` Storage for Relational and Vector Workloads
+# ADR-002 — PostgreSQL with pgvector for application serving and retrieval
 
-- **Status:** Accepted
-- **Date:** December 2026
-- **Context:** SignalScope (UBI-EC27-02)
+**Status:** Accepted  
+**Reviewed:** 25 December 2026
 
 ## Context
-
-SignalScope requires:
-
-1. ACID-compliant relational storage for 8 core tables (`drugs`, `events`, `drug_event_stats`, `signals`, `signal_assessments`, `approvals`, `users`, `audit_log`) plus `pipeline_dq_runs`.
-2. Vector similarity search over 384-dimensional dense embeddings generated from FDA Structured Product Labeling (SPL) sections (`boxed_warning`, `warnings_and_precautions`, `adverse_reactions`).
-3. Low memory overhead to run reliably alongside FastAPI, React/Nginx, and Ollama on an 8 GB RAM host (`AC-07`).
+SignalScope needs structured statistics, relationships, constraints, role-aware review transactions and a small searchable corpus of label excerpts.
 
 ## Decision
+Use PostgreSQL 16 with pgvector, SQLAlchemy ORM and the vector extension initialized by Docker. Store users, drugs, events, `drug_event_stats`, signals, `signal_assessments`, approvals, `audit_log`, `signal_comments`, `pipeline_dq_results` and `label_chunks` in one serving database. The Gold natural key is drug, event and quarter; the signal natural key is drug and event. Labels store the source Set ID, section, chunk index, text and 384-dimensional MiniLM embedding. Retrieval uses drug-filtered cosine similarity, with section-aware scoring. Use constraints and transaction-level row locks for approval consistency.
 
-Use **PostgreSQL 16 with the `pgvector` extension** (`pgvector/pgvector:pg16`) as the single operational datastore for both transactional pharmacovigilance records and SPL label embeddings (`label_chunks.embedding VECTOR(384)`).
+## Alternatives and trade-offs
+| Alternative | Trade-off |
+|---|---|
+| Separate relational and vector stores | Independent scale, but consistency and operational complexity. |
+| File-based local vector index | Lightweight, but separate persistence and retrieval metadata handling. |
+| PostgreSQL + pgvector (chosen) | Single database and simpler local operation; vector searches at large scale require index and workload tuning. |
 
-## Alternatives Considered
+## Consequences and evidence
+The verified synthetic load produced 1,152 Gold rows, 47 signals and 27 chunks. On the small benchmark corpus, semantic retrieval found the expected evidence for 14/14 answerable questions; mean end-to-end RAG latency was 607.16 ms, including first-query warm-up. No sub-50-ms vector-only or large-corpus performance guarantee is established. Persisted audit records are inspectable, not cryptographically immutable.
 
-| Alternative                                                | Why Rejected                                                                                                                                                  |
-| :--------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Dedicated Vector Database (Qdrant / Milvus / Weaviate)** | Adds a separate container, memory footprint, backup target, and cross-service consistency boundary for a corpus of <1,000 label chunks.                       |
-| **Local Embedded Chroma / FAISS Files**                    | Creates local filesystem state shared across containers (`backend` and `pipeline`), complicating concurrent Docker volume locks and SQL-level metadata joins. |
-| **Managed Cloud Vector Store (Pinecone)**                  | Introduces external API keys, network dependency, and potential cost-safety violations.                                                                       |
-
-## Consequences & Trade-offs
-
-- **Pros:** Single container, single database connection pool, native SQL `WHERE drug_name = :drug` metadata pre-filtering combined with cosine distance (`<=>`), and transactional consistency during pipeline upserts.
-- **Cons:** At multi-million-vector scale, a dedicated vector engine would offer superior horizontal sharding; for tens of thousands of regulatory label chunks, `pgvector` achieves sub-50 ms retrieval latency with zero extra infrastructure.
+**Related:** `backend/app/db/models.py`, `infra/postgres/init.sql`, `ai/rag/retriever.py`, [evaluation report](../evaluation_report.md).

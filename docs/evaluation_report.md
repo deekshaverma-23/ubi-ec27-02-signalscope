@@ -6,7 +6,7 @@
 
 The final local demonstration used a seeded **synthetic** corpus, PostgreSQL 16 with pgvector, FastAPI, React, a local Ollama qwen2.5:3b model and MiniLM-L6-v2 embeddings. The final pipeline, API, frontend, RAG, assessment workflow and regression tests passed the checks described below.
 
-The figures are from recorded terminal and browser demonstrations, not estimates or production measurements. Seeded labels are test fixtures, not independently verified FDA label text. These results do not establish real-world drug risk, causal relationships or clinical usefulness. The full live openFDA and Databricks paths, clean-clone end-to-end deployment, hosted final-commit GitHub Actions results and exhaustive Git history secret audit are not established by these local tests alone.
+The figures are from recorded terminal and browser demonstrations, not estimates or production measurements. Seeded labels are test fixtures, not independently verified FDA label text. These results do not establish real-world drug risk, causal relationships or clinical usefulness. The clean-clone startup, hosted CI and secret-scan evidence have since been recorded for the tested code commit `147f0fe`. Live openFDA and Databricks execution remain unverified; secret scanning is not exhaustive proof of absence.
 
 ## 2. Acceptance criteria traceability
 
@@ -18,16 +18,16 @@ The figures are from recorded terminal and browser demonstrations, not estimates
 | AC-04 | Corrected assessment included Gold PRR/ROR, confidence intervals, case counts, two label citations, listedness and a screening recommendation. A pending draft was displayed in the frontend. | PASS |
 | AC-05 | Final 18-question benchmark: 14/14 expected citation sections correctly selected and rendered, above 80%. | PASS |
 | AC-06 | Analyst decision requests returned 403; physician approved a pending assessment. Earlier isolated DB check: one escalated signal and zero missing valid approvals. Final UI demonstrated escalation and final regression tested duplicate decision/draft rejection. | PASS — tested workflow |
-| AC-07 | Updated environment template, pipeline-start dependency, Docker build ignore files and Compose configuration validation passed. Fresh-clone startup with new volumes and measured startup time still to be demonstrated. | PENDING |
-| AC-08 | Ruff clean; ESLint clean; npm clean install and production build passed; CI-like tests with Ollama unavailable passed (77.26% combined coverage). CI build preparation updated. Hosted GitHub Actions final-commit result not yet evidenced. | PENDING — hosted verification |
+| AC-07 | Independent clean clone, generated local credentials, fresh volumes, remapped ports, healthy backend/Postgres and successful pipeline; login and 47 candidates observed. Elapsed 73.42 s using cached dependency/image layers; hardware RAM not independently recorded. | PASS — observed environment; 8 GB not independently verified |
+| AC-08 | [GitHub Actions run #10](https://github.com/deekshaverma-23/ubi-ec27-02-signalscope/actions/runs/51678451197) passed on push to main, tested code commit `147f0fe`; backend/pipeline test, frontend lint/build and Docker build all green (5m 17s). Workflow history includes pull-request runs. | PASS — tested code commit |
 | AC-09 | Final backend coverage 92.53%; 13 tests passed, above required 60%. | PASS |
 | AC-10 | Swagger `/docs` viewed; OpenAPI/health automated test passed; endpoints exercised with Swagger and schemas visible. | PASS |
 | AC-11 | Unauthenticated request returned 401; wrong-role analyst approval returned 403; automated tests passed. | PASS |
 | AC-12 | 18 documented questions, including four unanswerable; final benchmark declined all four, and unrelated frontend question was declined. | PASS |
 | AC-13 | Pending assessment showed a five-step inspectable tool trace including statistics, case breakdown, label search and draft steps; persistence verified by workflow test. | PASS |
-| AC-14 | `.env` is ignored and not currently tracked. History-wide secret audit has not yet been completed. Demo and CI fixtures are not production secrets. | PENDING |
+| AC-14 | `.env` ignored, untracked and absent from the recorded Git path history. Gitleaks scanned all refs (six prior commits) and the staged pre-commit diff: zero detected leaks in both. Demo and CI fixtures are not production secrets. | PASS — scanner evidence, not absolute proof |
 
-The remaining deployment/security checks must be independently evidenced before reporting all 14 criteria as passed. The acceptance decisions above are scoped to the local synthetic workflow.
+All 14 criteria now have recorded supporting evidence for the synthetic prototype, with the AC-03 browser-paint, AC-07 hardware/cache, AC-08 tested-commit and AC-14 scanner qualifications shown above. This does not assert clinical validity or unconditional compliance in every environment.
 
 ## 3. Data engineering evidence (FR-M01–FR-M03)
 
@@ -187,12 +187,30 @@ The frontend build reported a non-blocking large-chunk warning (JavaScript bundl
 
 No manual-workflow timing study, clinical validation, patient outcome improvement, production performance benchmark or monetary savings has been measured. Potential operational benefits above are opportunities supported by technical prototype results.
 
-## 8. Before final submission
+## 8. Final deployment, CI and security verification
 
-- Demonstrate a fresh clone using the README, generated local credentials and new Postgres/pipeline volumes; record startup result and elapsed time (AC-07).
-- Push the final reviewed commit and obtain a successful GitHub Actions run for the required workflow (AC-08).
-- Inspect all Git history for real credentials or token leaks; ensure the ignored environment and unnecessary archives are excluded; remediate and rotate any discovered real secrets (AC-14).
-- Retain screenshots of the dashboard, filters, detail/trend, RAG response and refusal, tool trace, analyst/physician workflow and Swagger as supporting evidence.
-- Incorporate this report into the required technical runbook and presentation; distinguish test fixtures from verified live FDA sources.
+### AC-07 — Clean-clone reproducibility
+- Independent clone of commit `147f0fe` in a separate local directory, with newly generated local credentials and fresh PostgreSQL/pipeline named volumes.
+- Temporary Compose override avoided conflicts with the running baseline: web 5174, API 8002, PostgreSQL 5433 and matching CORS configuration. No application source change was needed.
+- Full stack startup measured **73.42 seconds** (well below 30 minutes in the observed environment). Cached image/dependency/model layers were available; this is not a cold-download benchmark. Build portion took about 23 seconds. Laptop RAM was not independently recorded.
+- PostgreSQL and API healthy; one-shot pipeline exited with code 0; web reachable. Analyst login displayed synthetic disclosure, 5/5 data quality checks and 47 candidate signals.
+
+### AC-08 — Hosted continuous integration
+- Tested code commit: [147f0fe](https://github.com/deekshaverma-23/ubi-ec27-02-signalscope/commit/147f0fe), pushed to `main`.
+- [SignalScope CI #10](https://github.com/deekshaverma-23/ubi-ec27-02-signalscope/actions/runs/51678451197): **Success**, 5m 17s total.
+- Backend and pipeline test: success (2m 24s); frontend lint and build: success (15s); Docker build check: success (2m 31s). Jobs ran in parallel where permitted.
+- Three non-blocking annotations concern deprecated Node.js 20 action runtimes. No job failures. Older failed runs are historical, not failures of this tested commit. This report was updated after that run; confirm green CI on the subsequent documentation commit.
+
+### AC-14 — Recorded secret checks
+- `git check-ignore .env` returned .env; `git ls-files -- .env` and `git log --all --format="%h" -- .env` returned no entries.
+- Gitleaks history scan with `--log-opts="--all"`: six commits, 467,376 bytes, 6.31 seconds, no leaks found. Separate pre-commit staged scan: 71,840 bytes, 1.73 seconds, no leaks found. The final tested commit was created from that scanned staged diff.
+- Known demo accounts, environment placeholders and CI test values are fixtures. Never use them in production. Secret detectors cannot guarantee absolute absence of every credential. Re-scan newly staged documentation before committing.
+
+## 9. Submission handoff
+
+- Keep application code at the verified baseline; add the updated documentation and selected safe application screenshots. Do not stage `.env`, generated data/volumes, dependency directories, or the unrelated untracked `.github.zip`.
+- Ensure the final documentation commit is pushed, its CI is green, and assigned reviewers can access the repository.
+- Submit the PowerPoint and Word runbook; distinguish synthetic evidence from real FDA findings in both.
+- Keep roadmap items (live mode, cloud-engine parity, production security and independent clinical evaluation) explicitly unverified.
 
 Related files: [README](../README.md), [architecture](architecture.md), [ADRs](adr/), [benchmark JSON](evaluation_results.json), [test questions](../ai/eval/eval_questions.json).

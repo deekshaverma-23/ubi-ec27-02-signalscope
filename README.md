@@ -254,10 +254,13 @@ The benchmark questions are in `ai/eval/eval_questions.json`; results are in `do
 | Combined backend/pipeline/AI coverage, without Ollama | 77.26%; 13 passed |
 | Python and React lint | Passed |
 | Frontend production build | Passed; 6.56 s |
+| Isolated clean clone, fresh volumes | Passed; 73.42 s to running stack using cached build layers |
+| Hosted CI (tested code commit `147f0fe`) | All three jobs passed; 5m 17s |
+| Gitleaks history and staged changes | No leaks detected in the recorded scans |
 
 Results describe the tested local synthetic setup and are not clinical validation. The final benchmark includes a 7.46-second first query; later queries were faster. Timing varies with model warm-up and system load.
 
-See [evaluation report](docs/evaluation_report.md) for acceptance-criteria evidence and remaining verification status, [architecture](docs/architecture.md), and [ADRs](docs/adr/) for the design rationale.
+See [evaluation report](docs/evaluation_report.md) for acceptance-criteria evidence and verification scope, [architecture](docs/architecture.md), and [ADRs](docs/adr/) for the design rationale.
 
 ## 9. Security and known limitations
 
@@ -268,4 +271,6 @@ See [evaluation report](docs/evaluation_report.md) for acceptance-criteria evide
 - The 18-question benchmark measures performance on a small, seeded corpus; a real-world evaluation and independent clinical review remain necessary.
 - Live API ingestion and Databricks execution are separate paths and have not been fully verified by the recorded local synthetic runs.
 - The frontend may report a bundle-size warning; the production build and lint pass nevertheless.
-- Local automated tests and lint passed; clean-clone startup and hosted final-commit CI are separately verified acceptance gates. See the evaluation report for status.
+- The clean-clone test and hosted CI passed for tested code commit `147f0fe`; the clean-clone time used cached dependencies/images and isolated ports. Hardware RAM was not independently recorded. Any later documentation commit should also receive a green CI run.
+- Gitleaks detected no secrets in the scanned history and staged changes; the scan is not proof that every possible secret is absent.
+- [Successful GitHub Actions run #10](https://github.com/deekshaverma-23/ubi-ec27-02-signalscope/actions/runs/51678451197) (three jobs, 5m 17s); non-blocking Node.js action-runtime deprecation warnings remain.

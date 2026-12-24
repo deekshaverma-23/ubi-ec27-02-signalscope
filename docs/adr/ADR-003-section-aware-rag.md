@@ -1,31 +1,24 @@
-# ADR-003: Section-Aware Semantic RAG with Local `all-MiniLM-L6-v2` and Deterministic Refusal
+# ADR-003 — Section-aware retrieval and constrained evidence rendering
 
-- **Status:** Accepted
-- **Date:** December 2026
-- **Context:** SignalScope (UBI-EC27-02)
+**Status:** Accepted  
+**Reviewed:** 25 December 2026
 
 ## Context
-
-Safety analysts verifying whether an adverse event is already listed on an FDA drug label must distinguish between high-severity regulatory sections (`boxed_warning`, `warnings_and_precautions`) and general postmarketing lists (`adverse_reactions`), while never receiving hallucinated answers for drugs or clinical claims absent from the ingested corpus (`FR-M05`, `AC-05`, `AC-12`).
+Label Q&A must be traceable to relevant, approved source sections and decline unsupported questions. Retrieval quality is not the same as answer correctness.
 
 ## Decision
+Index only boxed warnings, warnings and precautions, and adverse reactions. Chunk approximately 500 characters with 80-character overlap; retain drug, SPL Set ID, section and chunk index. Encode with all-MiniLM-L6-v2 (384 dimensions) and retrieve drug-filtered pgvector cosine matches, with a 0.12 section-hint score boost and top four candidates. The answer path uses minimum similarity 0.28; the benchmark retrieval comparison uses 0.25.
 
-Implement a **metadata-filtered, section-aware semantic RAG pipeline** (`ai/rag/retriever.py` and `ai/rag/qa_chain.py`):
+The local Ollama qwen2.5:3b model selects evidence indices via JSON mode. Validate the response structure and indices against the retrieved set; render only retrieved excerpts and citations in server code. A valid empty selection returns an explicit not-found response. Malformed selection, timeout or failed verification returns an unverified response rather than an evidence-free answer or automatic similarity fallback. The synthetic mode discloses seeded reference labels rather than presenting them as verified FDA text.
 
-1. **Section-Preserving Ingestion:** Parse openFDA SPL labels separately by section (`boxed_warning`, `warnings_and_precautions`, `adverse_reactions`) and store `drug_name`, `set_id`, `section_name`, and `chunk_index` on every `LabelChunk`.
-2. **Local Embeddings:** Encode chunks and queries locally using `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions, normalized cosine similarity).
-3. **Section-Intent Boosting & Deduplication:** Apply lightweight intent alignment (+0.12 cosine boost) when queries explicitly reference boxed warnings, contraindications, interactions, or adverse reactions, and deduplicate `(drug_name, section_name, chunk_index)` keys.
-4. **Two-Stage Refusal Guardrail:** Enforce a deterministic pre-LLM similarity threshold (`min_similarity = 0.28`) plus strict prompt grounding so unanswerable or out-of-corpus queries return `"Not found in the available sources."` without invoking hallucination.
+## Alternatives and trade-offs
+| Alternative | Trade-off |
+|---|---|
+| BM25 only | Reproducible lexical baseline; may miss semantic paraphrases. |
+| Free-text LLM answer | Flexible but can introduce unsupported wording or citations. |
+| Semantic retrieval + validated evidence selection (chosen) | Traceable excerpts; restricted fluency and relevance still depends on retrieval/model selection. |
 
-## Alternatives Considered
+## Consequences and evidence
+Final 18-question synthetic evaluation: 14 answerable, 4 unanswerable; BM25 11/14 (78.57%), semantic 14/14 (100%), expected section citation 14/14 (100%), refusals 4/4 (100%); zero evidence-selection errors; mean 607.16 ms, including cold first query. Results are limited to this small seeded corpus and question set. They do not establish clinical accuracy or real FDA label verification.
 
-| Alternative                                 | Why Rejected                                                                                                                                     |
-| :------------------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Keyword-Only BM25 Retrieval**             | Fails when clinical queries use synonyms (e.g., `"muscle breakdown"` vs. `"rhabdomyolysis"` or `"low B12"` vs. `"subnormal serum Vitamin B12"`). |
-| **Unfiltered Fixed-Size Document Chunking** | Mixes Boxed Warnings with routine adverse reaction tables and loses section-level regulatory provenance required for citations.                  |
-| **Hosted Cloud Embedding / LLM APIs**       | Violates offline/zero-paid-key portability (`Section 6.8`) and introduces external rate-limit failures.                                          |
-
-## Consequences & Trade-offs
-
-- **Pros:** Achieved **100% (14/14)** retrieval hit rate, **100% (14/14)** section citation accuracy, and **100% (4/4)** unanswerable refusal rate on the 18-question benchmark (`AC-05`, `AC-12`), with zero API cost.
-- **Cons:** Small local 3B instruct models (`qwen2.5:3b`) can occasionally over-refuse multi-chunk contexts, mitigated by a deterministic extractive grounding fallback when top-1 similarity is $\ge 0.45$.
+**Related:** `ai/rag/`, `ai/eval/`, [evaluation report](../evaluation_report.md).
