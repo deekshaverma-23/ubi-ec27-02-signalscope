@@ -17,6 +17,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    func,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -38,7 +39,9 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(32), nullable=False)  # 'analyst' | 'physician'
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False
+    )
 
     __table_args__ = (
         CheckConstraint("role IN ('analyst', 'physician')", name="ck_users_role"),
@@ -52,7 +55,9 @@ class Drug(Base):
     generic_name: Mapped[str] = mapped_column(String(128), unique=True, nullable=False, index=True)
     brand_names: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
     spl_set_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False
+    )
 
 
 class Event(Base):
@@ -60,7 +65,9 @@ class Event(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     meddra_pt: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False
+    )
 
 
 class DrugEventStat(Base):
@@ -109,8 +116,12 @@ class Signal(Base):
     latest_ror: Mapped[float] = mapped_column(Float, nullable=False)
     case_count: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="New", nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now(), onupdate=utcnow, nullable=False
+    )
 
     assessments: Mapped[list[SignalAssessment]] = relationship("SignalAssessment", back_populates="signal")
     comments: Mapped[list[SignalComment]] = relationship("SignalComment", back_populates="signal")
@@ -135,7 +146,9 @@ class SignalAssessment(Base):
     stats_snapshot_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
     tool_trace_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="Pending Approval", nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False
+    )
 
     signal: Mapped[Signal] = relationship("Signal", back_populates="assessments")
     approval: Mapped[Approval | None] = relationship("Approval", back_populates="assessment", uselist=False)
@@ -155,7 +168,9 @@ class Approval(Base):
     decision: Mapped[str] = mapped_column(String(32), nullable=False)  # 'Approved' | 'Rejected'
     target_signal_status: Mapped[str] = mapped_column(String(32), nullable=False)  # 'Escalated' | 'Closed' | 'Under Review'
     physician_notes: Mapped[str] = mapped_column(Text, nullable=False)
-    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    decided_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False
+    )
 
     assessment: Mapped[SignalAssessment] = relationship("SignalAssessment", back_populates="approval")
 
@@ -174,7 +189,9 @@ class AuditLog(Base):
     actor_username: Mapped[str] = mapped_column(String(64), nullable=False)
     actor_role: Mapped[str] = mapped_column(String(32), nullable=False)
     details_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False, index=True
+    )
 
 
 class LabelChunk(Base):
@@ -199,7 +216,9 @@ class SignalComment(Base):
     author_username: Mapped[str] = mapped_column(String(64), nullable=False)
     author_role: Mapped[str] = mapped_column(String(32), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, server_default=func.now(), nullable=False
+    )
 
     signal: Mapped[Signal] = relationship("Signal", back_populates="comments")
 
