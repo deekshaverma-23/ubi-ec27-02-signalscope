@@ -1,70 +1,91 @@
-# SignalScope — Empirical Evaluation & Verification Report
+# SignalScope — Evaluation & Verification Report
 
 **UBI-EC27-02 | Local Docker Compose and Databricks synthetic verification | 25 December 2026 IST**
 
 ## 1. Executive summary and scope
 
-The final local demonstration used a seeded **synthetic** corpus, PostgreSQL 16 with pgvector, FastAPI, React, a local Ollama qwen2.5:3b model and MiniLM-L6-v2 embeddings. The final pipeline, API, frontend, RAG, assessment workflow and regression tests passed the checks described below.
+SignalScope is designed to help drug safety analysts find possible drug-related safety signals, review the available evidence and prepare assessments for a physician to review.
 
-The figures are from recorded terminal and browser demonstrations, not estimates or production measurements. Seeded labels are test fixtures, not independently verified FDA label text. These results do not establish real-world drug risk, causal relationships or clinical usefulness. The clean-clone startup, hosted CI and secret-scan evidence have since been recorded for the tested code commit `147f0fe`. Live openFDA execution remains unverified; the independent Databricks medallion notebook and Serverless Job have now passed synthetic verification. Secret scanning is not exhaustive proof of absence.
+We tested the complete application using a reproducible synthetic dataset. This means the reports were generated for testing rather than collected from real patients. Using a fixed random seed allows us to generate the same dataset again and compare the results fairly.
+
+The application uses PostgreSQL 16 with pgvector for data storage and search, FastAPI for backend services, React for the user interface, Ollama (Qwen2.5:3b) for the local AI model, and MiniLM-L6-v2 for converting text into searchable numerical representations (embeddings).
+
+The data pipeline, dashboard, retrieval-augmented generation (RAG), assessment workflow and automated tests passed the checks described in this report. We also successfully ran the same synthetic data pipeline on Databricks.
+
+All reported results come from recorded tests and demonstrations. The sample label excerpts are testing material, not independently verified FDA label text. The results show that the prototype works for the tested dataset; they do not establish clinical risk or prove that a drug causes a reaction. Live openFDA ingestion remains unverified. The fresh-repository startup, GitHub Actions and secret scans were recorded for tested code commit `147f0fe`.
 
 ## 2. Acceptance criteria traceability
 
-| ID | Evidence and result | Status |
-|---|---|---|
-| AC-01 | Five hand-calculated PRR/ROR pairs passed the automated checks within 0.01; zero-cell guard also passed. | PASS |
-| AC-02 | Same-parameter local rerun: 1,152 Gold rows before and after, zero duplicate keys; automated test passed. Databricks Job also returned identical prior run = True. | PASS |
-| AC-03 | API filter timing checks passed the under-2-second threshold. Chrome Network showed filter calls of 25–53 ms in the observed demo; selected filters and quarter changes displayed correct results. Full browser paint timing was not separately instrumented. | PASS — API + observed UI |
-| AC-04 | Corrected assessment included Gold PRR/ROR, confidence intervals, case counts, two label citations, listedness and a screening recommendation. A pending draft was displayed in the frontend. | PASS |
-| AC-05 | Final 18-question benchmark: 14/14 expected citation sections correctly selected and rendered, above 80%. | PASS |
-| AC-06 | Analyst decision requests returned 403; physician approved a pending assessment. Earlier isolated DB check: one escalated signal and zero missing valid approvals. Final UI demonstrated escalation and final regression tested duplicate decision/draft rejection. | PASS — tested workflow |
-| AC-07 | Independent clean clone, generated local credentials, fresh volumes, remapped ports, healthy backend/Postgres and successful pipeline; login and 47 candidates observed. Elapsed 73.42 s using cached dependency/image layers; hardware RAM not independently recorded. | PASS — observed environment; 8 GB not independently verified |
-| AC-08 | [GitHub Actions run #10](https://github.com/deekshaverma-23/ubi-ec27-02-signalscope/actions/runs/51678451197) passed on push to main, tested code commit `147f0fe`; backend/pipeline test, frontend lint/build and Docker build all green (5m 17s). Workflow history includes pull-request runs. | PASS — tested code commit |
-| AC-09 | Final backend coverage 92.53%; 13 tests passed, above required 60%. | PASS |
-| AC-10 | Swagger `/docs` viewed; OpenAPI/health automated test passed; endpoints exercised with Swagger and schemas visible. | PASS |
-| AC-11 | Unauthenticated request returned 401; wrong-role analyst approval returned 403; automated tests passed. | PASS |
-| AC-12 | 18 documented questions, including four unanswerable; final benchmark declined all four, and unrelated frontend question was declined. | PASS |
-| AC-13 | Pending assessment showed a five-step inspectable tool trace including statistics, case breakdown, label search and draft steps; persistence verified by workflow test. | PASS |
-| AC-14 | `.env` ignored, untracked and absent from the recorded Git path history. Gitleaks scanned all refs (six prior commits) and the staged pre-commit diff: zero detected leaks in both. Demo and CI fixtures are not production secrets. | PASS — scanner evidence, not absolute proof |
+The table below connects the company's acceptance criteria (AC) to the tests we performed and the results we observed.
 
-All 14 criteria now have recorded supporting evidence for the synthetic prototype, with the AC-03 browser-paint, AC-07 hardware/cache, AC-08 tested-commit and AC-14 scanner qualifications shown above. This does not assert clinical validity or unconditional compliance in every environment.
+| ID | What we checked and what we found | Status |
+|---|---|---|
+| AC-01 | We compared five manually calculated PRR and ROR examples with the application's results. The differences were within 0.01. The check for zero values also passed. | PASS |
+| AC-02 | Running the local pipeline again with the same input kept all 1,152 Gold rows and produced no duplicate keys. The Databricks rerun also produced identical results. | PASS |
+| AC-03 | Dashboard filter API calls took 25–53 ms in Chrome, meeting the under-2-second target for the measured calls. Filters and quarter changes worked correctly. The full time needed to draw the updated page was not separately measured. | PASS — API and observed interface |
+| AC-04 | The AI assessment displayed PRR, ROR, confidence intervals, case counts, two label references, whether the reaction appeared in the retrieved text, and a screening recommendation. The draft was shown as Pending Approval. | PASS |
+| AC-05 | All 14 answerable questions in the 18-question evaluation had the correct label-section citations, exceeding the 80% target. | PASS |
+| AC-06 | An analyst's approval request was blocked (HTTP 403), while a physician successfully approved a pending assessment. An earlier database check found one escalated signal and none without valid approval. Tests also prevented repeated decisions and duplicate drafts. | PASS — tested workflow |
+| AC-07 | We cloned the repository into a new directory, used fresh database and pipeline storage, and started the application in 73.42 seconds with cached dependencies. Login worked and 47 candidates were displayed. The laptop's exact RAM was not independently checked. | PASS — tested environment; 8 GB not independently verified |
+| AC-08 | [GitHub Actions run #10](https://github.com/deekshaverma-23/ubi-ec27-02-signalscope/actions/runs/51678451197) successfully completed the backend and pipeline tests, frontend lint/build and Docker build checks in 5m 17s for commit `147f0fe`. Pull-request runs also appear in the workflow history. | PASS — tested code commit |
+| AC-09 | All 13 automated tests passed. Backend line coverage reached 92.53%, above the required 60%. | PASS |
+| AC-10 | Swagger API documentation at `/docs` displayed the endpoints and their input/output formats. The API documentation and health checks also passed automated tests. | PASS |
+| AC-11 | Requests without login credentials returned HTTP 401, and approval requests from the wrong role returned HTTP 403. Automated tests passed. | PASS |
+| AC-12 | The 18-question evaluation contained four questions not supported by the available information. The system correctly declined all four. An unrelated question in the interface was also declined. | PASS |
+| AC-13 | The interface displayed five recorded steps of the AI agent's assessment, including statistics, case breakdown, label search and draft operations. A workflow test confirmed that the record was saved. | PASS |
+| AC-14 | The private `.env` file was excluded from Git. Gitleaks detected no leaks in the six scanned commits or the staged changes. Demo accounts and test values are not production credentials. | PASS — scan results, not absolute proof |
+
+All 14 criteria have supporting evidence for the tested synthetic prototype. Some checks cover a specific environment or measurement, as noted in the table. These results do not imply that the application has been clinically validated or tested in every possible environment.
 
 ## 3. Data engineering evidence (FR-M01–FR-M03)
 
-Final isolated verification database: `signalscope_final_7034e307`. Pipeline executed on 24 December 2026 UTC (25 December IST). It ran in `synthetic_seeded` mode, with seeded reference labels for every target drug.
+### Pipeline results
 
-| Measure | Final observed value |
-|---|---:|
-| Target drugs | 10 |
-| Quarters | 8 (2024Q1–2025Q4) |
-| Bronze raw report records | 51,040 |
-| Unique safety reports after deduplication | 50,000 |
-| Raw Bronze cohort files reported by transformation | 80 |
-| Silver report–drug–reaction rows | 86,947 |
-| Gold statistical rows written/upserted | 1,152 |
-| Events upserted | 48 |
-| Candidate signals | 47 |
-| Label chunks indexed | 27 |
-| End-to-end pipeline duration | 11.04 s |
-| DQ checks passed | 5/5 |
+The final pipeline test ran on 25 December 2026 IST (24 December UTC) in a separate verification database, `signalscope_final_7034e307`. Using `synthetic_seeded` mode, the pipeline processed test reports and sample reference labels for all ten drugs.
 
-The corrected synthetic generator uses a fixed seed of 42 and 625 primary reports per drug-quarter. The whole seeded cohort is separate from live FAERS records. Provenance and label sources are recorded in the Bronze manifest.
+| What we measured | Final result | What it means |
+|---|---:|---|
+| Target drugs | 10 | Ten drugs were included in the test. |
+| Quarters | 8 (2024Q1–2025Q4) | The dataset covers two years. |
+| Bronze raw records | 51,040 | Number of input report records, including duplicates. |
+| Unique safety reports | 50,000 | Number of reports remaining after removing duplicates. |
+| Bronze input files | 80 | The transformation processed 10 drugs across 8 quarters. |
+| Silver rows | 86,947 | Cleaned report–drug–reaction combinations. One report can contain multiple reactions. |
+| Gold statistical rows | 1,152 | Calculated summary records inserted or updated for analysis. |
+| Events inserted or updated | 48 | Distinct adverse-event terms available for analysis. |
+| Candidate signals | 47 | Drug–event pairs identified for further review. |
+| Label chunks indexed | 27 | Small sections of label text made searchable by RAG. |
+| Pipeline execution time | 11.04 s | Time taken for the measured end-to-end local pipeline run. |
+| Data quality checks | 5/5 | All five checks passed. |
+
+The data generator uses the fixed seed 42 and creates 625 primary reports for each drug in each quarter (10 × 8 × 625 = 50,000). It produces reproducible test data rather than live FAERS records. A Bronze manifest records where the data and label files came from.
 
 ### Data quality checks
 
-| ID | Implemented check | Result |
-|---|---|---|
-| DQ-01 | Non-null safety report IDs and unique report–drug–event keys in Silver | PASS |
-| DQ-02 | Receive date in configured ingestion window | PASS |
-| DQ-03 | All Gold contingency cells non-negative; a+b+c+d = reference report count | PASS |
-| DQ-04 | At least 10 drugs, eight quarters and 50,000 Silver rows | PASS: 10, 8, 86,947 |
-| DQ-05 | Each target drug has at least one ingested clinical label section | PASS |
+We carried out five checks to make sure the processed data was complete and consistent enough for the tested pipeline.
 
-DQ-05 measures section completeness, not authenticity or correctness of FDA labels. The synthetic outcome consistency verification additionally queried every Gold row and confirmed **zero rows** with a fatal reaction outcome count greater than the report-level death count.
+| ID | What we checked | Result |
+|---|---|---|
+| DQ-01 | No missing safety report IDs or duplicate report–drug–event combinations in Silver. | PASS |
+| DQ-02 | Report dates fall within the selected time period. | PASS |
+| DQ-03 | Gold counts are not negative, and a+b+c+d equals the total reports in scope. | PASS |
+| DQ-04 | The dataset meets the minimum volume: 10 drugs, 8 quarters and 50,000 Silver rows. | PASS — 10 drugs, 8 quarters, 86,947 rows |
+| DQ-05 | Every selected drug has at least one label section available. | PASS |
+
+DQ-05 checks whether label sections are available; it does not confirm that the sample text matches an authentic FDA label. We also checked all Gold rows and found zero rows where the fatal reaction outcome count exceeded the report-level death count in the synthetic data.
+
+**What this suggests:** The pipeline can consistently prepare data for statistical calculations and dashboard use.
 
 ### AC-01: Statistical precision
 
-PRR = [a/(a+b)]/[c/(c+d)] and ROR = (a×d)/(b×c). The following hand-computed test inputs all passed the automated tolerance:
+PRR (Proportional Reporting Ratio) and ROR (Reporting Odds Ratio) help identify drug–reaction pairs reported disproportionately often. They do not measure the probability of a patient experiencing a reaction.
+
+The calculations use four counts: a = target drug with target event, b = target drug with other events (without the target event), c = other drugs with target event, and d = other drugs without the target event.
+
+- PRR = [a/(a+b)] / [c/(c+d)]
+- ROR = (a×d) / (b×c)
+
+The application matched the following five manually calculated examples within the allowed difference of 0.01.
 
 | a | b | c | d | Expected PRR | Expected ROR |
 |---:|---:|---:|---:|---:|---:|
@@ -74,18 +95,18 @@ PRR = [a/(a+b)]/[c/(c+d)] and ROR = (a×d)/(b×c). The following hand-computed t
 | 5 | 95 | 20 | 1,880 | 4.75 | 4.9473684211 |
 | 120 | 880 | 200 | 8,800 | 5.40 | 6.00 |
 
-The zero-cell Haldane–Anscombe guard also passed.
+We also tested the Haldane–Anscombe correction. When a count is zero, adding 0.5 to all four counts avoids dividing by zero.
 
 ### Demonstrated synthetic pair: atorvastatin / Rhabdomyolysis
 
-Cumulative contingency counts: a=760, b=4,240, c=0, d=45,000, N=50,000.
+We inspected the following drug–reaction pair from the synthetic dataset. Its cumulative counts were a=760, b=4,240, c=0, d=45,000, with a total of 50,000 reports.
 
 | Metric | Verified cumulative value |
 |---|---:|
 | PRR | 13,686.5669 |
-| PRR 95% CI | 855.3873–218,990.9804 |
+| PRR 95% confidence interval | 855.3873–218,990.9804 |
 | ROR | 16,140.9646 |
-| ROR 95% CI | 1,008.4475–258,348.3340 |
+| ROR 95% confidence interval | 1,008.4475–258,348.3340 |
 | Target pair reports | 760 |
 | Serious reports | 760 |
 | Hospitalization flag | 334 |
@@ -93,146 +114,193 @@ Cumulative contingency counts: a=760, b=4,240, c=0, d=45,000, N=50,000.
 | Reaction-level fatal outcome | 8 |
 | Reaction-level unknown outcomes | 147 |
 
-The synthetic comparator cell c=0 requires the 0.5 correction and explains the extremely large ratios and very wide confidence intervals. They are not estimates of incidence, risk or causation. The final outcome breakdown sums to 760: fatal 8, not recovered 158, recovered with sequelae 126, recovered 147, recovering 174 and unknown 147.
+The unusually large ratios and wide confidence intervals occur because the synthetic comparator count c is zero and the 0.5 correction is needed. These are artificial test results, not evidence that the drug causes this reaction or a measure of real-world risk.
 
-2024Q1 filter displayed 104 cases, PRR 1,878.33 and ROR 2,254.51 (rounded). The detail page shows cumulative statistics and a separate quarterly trend.
+The reaction outcomes add up to 760: fatal 8, not recovered 158, recovered with lasting effects 126, recovered 147, recovering 174 and unknown 147. A death flag relates to the entire report, while a fatal outcome belongs to a recorded reaction; they are not the same field.
+
+When the dashboard was filtered to 2024Q1, it displayed 104 cases, PRR 1,878.33 and ROR 2,254.51 (rounded). The detail page shows both cumulative results and quarterly trends.
 
 ### AC-02: Idempotency
 
-An earlier isolated rerun of the corrected synthetic pipeline preserved 1,152 Gold rows across identical parameters with zero duplicate compound keys. The final regression suite also passed the pipeline idempotency and data quality test. Do not interpret same-cohort idempotency as a guarantee that reusing a database for a different dataset removes all stale rows.
+Idempotency means running the same pipeline again with the same input does not create extra copies of the existing records.
+
+A separate rerun kept 1,152 Gold rows and produced zero duplicate keys. The final automated pipeline tests also passed. This confirms repeatability for the same dataset, but does not guarantee that switching to a completely different dataset removes every old record from an existing database.
 
 ### Databricks Free Edition verification
 
-On 25 December 2026 IST, the same reproducibly generated synthetic cohort was exported with its manifest and ten seeded label files to a Unity Catalog managed volume. The PySpark notebook wrote managed Bronze, Silver, Gold, label-chunk, DQ and summary Delta tables. After the notebook passed, the on-demand **SignalScope Medallion Pipeline** Job (task `medallion_pipeline`, Serverless) completed successfully in **2m 12s**, with its final verification cell reporting `SIGNALSCOPE DATABRICKS VERIFICATION PASSED`.
+We exported the same synthetic data, its manifest and ten sample label files to a managed file storage area in Unity Catalog. The PySpark notebook created the Bronze, Silver and Gold Delta tables, together with tables for label chunks, data quality results and the run summary.
+
+On 25 December 2026 IST, the on-demand **SignalScope Medallion Pipeline** Job (task `medallion_pipeline`) ran on Databricks Serverless compute and completed in **2m 12s**. The notebook printed `SIGNALSCOPE DATABRICKS VERIFICATION PASSED`.
 
 | Check | Observed result |
 |---|---|
 | Bronze raw records / unique reports | 51,040 / 50,000 |
 | Silver rows / Gold rows | 86,947 / 1,152 |
 | Candidate signals / label chunks | 47 / 27 |
-| Data-quality checks | 5/5 (asserted by successful final cell) |
+| Data quality checks | 5/5 |
 | Duplicate Gold keys / inconsistent fatal outcomes | 0 / 0 |
-| Native Gold exact hash match | False |
-| Metric differences / maximum absolute difference | 1 / 0.0001 (floating-point display approximately 9.999999999998899e-05) |
-| Full Gold parity within 0.01 | True |
-| Normalized Gold reference SHA-256 match | True |
-| Identical prior run | True |
+| Original Gold data fingerprint (hash) exactly matched local reference | No |
+| Different metric values / largest difference | 1 / 0.0001 |
+| All Gold metrics within the allowed difference of 0.01 | Yes |
+| Normalized Gold SHA-256 fingerprint matched local reference | Yes |
+| Databricks rerun identical to its prior run | Yes |
 | Job result | Succeeded, 2m 12s |
 
-One native Spark PRR value rounded to 0.8212 instead of the local Python value 0.8213. The verification retains native Spark values in the output tables. It checks numerical differences before normalizing the six metrics to independently calculated Python values; the full normalized digest matches the local reference SHA-256 `81dffe3017f0168b9290984c0a54315c6d961f76ca17ac8c535174ba70c1243a`. Counts, keys, flags and outcomes are included in the digest. Same-cohort rerun identity compares the original Spark digest and row counts, not the normalized hash.
+The two engines gave almost identical statistical results. One Spark PRR value was 0.8212, compared with 0.8213 in local Python. The difference of approximately 0.0001 was well below the allowed 0.01.
 
-This is direct cloud execution and parity evidence for the fixed synthetic cohort, not a live FDA ingestion test. Cloud embedding generation and cloud-to-PostgreSQL delivery are not implemented. The local Docker serving path remains independent. Job duration includes cloud orchestration overhead and is not directly comparable to the 11.04 s local pipeline-only measurement. Evidence: Databricks Job output and verification logs reviewed in the demonstration; the reproducible summary is in `workspace.default.signalscope_run_summary`. See [Databricks instructions](../pipelines/databricks/README.md).
+We kept the original Spark values. After checking the differences, the verification compared consistently recalculated values for six statistical metrics. The normalized data fingerprint (a SHA-256 hash, which is a way of comparing digital data) matched the local reference: `81dffe3017f0168b9290984c0a54315c6d961f76ca17ac8c535174ba70c1243a`. The comparison also includes counts, keys, flags and outcomes. The same-dataset rerun check compares the original Spark fingerprint and row counts.
+
+**What this suggests:** Both the local and Databricks pipelines produce equivalent statistical results within the chosen tolerance for the tested synthetic data. The Databricks Job is an independent cloud implementation; it does not generate cloud embeddings or send its results to the application's PostgreSQL database. The local Docker pipeline remains the path that supplies the application.
+
+The Databricks Job time includes cloud setup and scheduling, so it should not be directly compared with the 11.04-second local pipeline-only run. Live FDA data ingestion was not verified by this test. Reproduction details are in [Databricks instructions](../pipelines/databricks/README.md), and the run summary is stored in `workspace.default.signalscope_run_summary`.
 
 ## 4. Retrieval and answer benchmark (FR-M05, AC-05, AC-12)
 
-Evaluation source: `ai/eval/eval_questions.json`. Exact latest machine-readable output: `docs/evaluation_results.json`, generated on the final verification database using the corrected evidence-selection implementation.
+We tested RAG to see whether it can locate the right drug-label text, cite the correct section and decline questions that the available sources cannot answer.
 
-| Metric | Final measured value |
+The test questions are saved in `ai/eval/eval_questions.json`. The final results are saved in `docs/evaluation_results.json`.
+
+| Metric | Final result |
 |---|---:|
 | Total questions | 18 |
-| Answerable | 14 |
-| Unanswerable | 4 |
-| Lexical BM25 top-4 retrieval hit rate | 11/14 = 78.57% |
-| Semantic pgvector top-4 retrieval hit rate | 14/14 = 100% |
-| Answer section citation accuracy | 14/14 = 100% |
-| Unanswerable refusal rate | 4/4 = 100% |
-| Evidence-selection errors | 0 |
-| Mean query latency, all 18 questions | 607.16 ms |
-| First query latency (Q01) | 7,458.97 ms |
+| Questions supported by the test corpus | 14 |
+| Questions not supported by the test corpus | 4 |
+| BM25 keyword-based retrieval hit rate (top 4) | 11/14 = 78.57% |
+| pgvector meaning-based retrieval hit rate (top 4) | 14/14 = 100% |
+| Correct label-section citations | 14/14 = 100% |
+| Correct refusals of unsupported questions | 4/4 = 100% |
+| Evidence selection errors | 0 |
+| Average response time for all 18 questions | 607.16 ms |
+| First question response time | 7,458.97 ms |
 
-Semantic retrieval found the expected section on the three answerable questions missed by BM25 (Q01, Q08 and Q09), a 21.43 percentage-point improvement on this specific benchmark. The evaluator counts an answer citation as correct only when the expected section and drug occur in selected citations, the cited excerpt is present in the answer, and the inline source identifier matches. For unsupported questions, it requires the explicit not-found response with no citations.
+BM25 searches using the words in a question. Semantic (meaning-based) retrieval uses embeddings to find related text even when the exact words differ. A top-4 hit means the expected section appears in the first four retrieved sections.
 
-An earlier run recorded a malformed evidence-selection JSON response for Q11; that run achieved 13/14 citation accuracy with one verification error. The corrected JSON-mode selector was then rerun successfully; both the later 211.14 ms run and the final saved 607.16 ms run had zero evidence-selection errors and 100% citation/refusal accuracy. These are separate runs; the headline metrics above use the final persisted run. The slower first query is consistent with a possible model warm-up cost; the cause was not separately instrumented.
+Semantic search found the expected evidence for three extra questions (Q01, Q08 and Q09), improving the retrieval hit rate by 21.43 percentage points on this test set. To count as correct, a citation had to identify the expected drug and section, include the cited excerpt in the answer, and display the matching source identifier. For unsupported questions, a correct result was a clear not-found response without citations.
 
-The benchmark is limited in size and uses seeded label excerpts. It measures expected section recall, citation correctness and explicit refusal, not independent clinical correctness of a complete answer. The first-query latency shows why warm-up and measured response time should be reported separately where possible.
+An earlier run failed to interpret the model's evidence-selection response for Q11. It achieved 13/14 correct citations with one verification error. After correcting the way the model response was read, two separate runs achieved 100% citation and refusal accuracy, with average response times of 211.14 ms and 607.16 ms. The table reports the final saved run. The first query was much slower, possibly because the model was loading or warming up, but that cause was not separately measured.
 
-Manual frontend checks: Metformin vitamin B12 question returned a matching seeded warnings-and-precautions excerpt with Set ID and chunk index; an unrelated telephone question was declined without citations.
+In the interface, a question about metformin and vitamin B12 returned a matching sample warnings-and-precautions excerpt with its Set ID and chunk number. An unrelated telephone question was declined without citations.
+
+**What this suggests:** Meaning-based retrieval improved evidence lookup on this small set, and the system avoided unsupported responses in the tested cases. The benchmark uses sample labels and is not an independent assessment of complete clinical answer correctness.
 
 ## 5. Agent and human-in-the-loop governance (FR-M06–FR-M07)
 
-The final draft example for the synthetic atorvastatin / Rhabdomyolysis signal contained the exact Gold counts and ratios above, two retrieved reference citations (`adverse_reactions` and `warnings_and_precautions`), a listedness finding tied to the retrieved text and a screening recommendation. The analyst-facing UI displayed Pending Approval and explicitly prohibited analyst approval/escalation.
+We tested whether the AI agent could gather facts and prepare an assessment while leaving the final decision to an authorized physician.
 
-The displayed tool trace for that run included:
+For the synthetic atorvastatin / Rhabdomyolysis example, the draft contained the Gold statistics, two label citations (`adverse_reactions` and `warnings_and_precautions`), whether the reaction was mentioned in the retrieved text, and a recommendation for further review. The analyst interface displayed the draft as **Pending Approval** and prevented the analyst from approving or escalating it.
 
-1. `get_statistics`: 3.95 ms.
-2. `get_case_breakdown`: 3.08 ms.
-3. `search_label`: 3,575.5 ms.
-4. `agent_draft_proposal`: 0 ms recorded for receipt of the untrusted proposal.
-5. `save_assessment_draft`: 0.07 ms recorded for the tool action.
+The agent's recorded steps were:
 
-The server verifies tool-derived fields and constructs the saved draft independently of unsupported model-generated numbers or claims. The trace times are individual recorded tool times, not an end-to-end agent latency sum.
+| Tool | Purpose | Recorded time |
+|---|---|---:|
+| `get_statistics` | Retrieve the calculated statistics. | 3.95 ms |
+| `get_case_breakdown` | Retrieve case counts and outcomes. | 3.08 ms |
+| `search_label` | Retrieve related label text. | 3,575.5 ms |
+| `agent_draft_proposal` | Record the AI's suggested draft for checking. | 0 ms recorded for receipt |
+| `save_assessment_draft` | Save the checked draft. | 0.07 ms |
 
-Verified state transitions and safeguards:
+The backend checks information from the tools before saving the assessment, rather than relying on unsupported numbers or claims generated by the AI. These timings belong to individual recorded actions; they are not measurements of the complete agent workflow.
 
-| Operation | Observed evidence |
+### Approval and access checks
+
+| Operation tested | What happened |
 |---|---|
-| Analyst creates a draft | HTTP 201; Pending Approval |
-| Analyst attempts approval | HTTP 403 in integration/API test |
-| Physician approves | Approved assessment and Escalated signal |
-| Repeated finalized decision | HTTP 409 |
-| Duplicate pending draft / finalized signal redraft | HTTP 409 in final regression tests |
-| Approval linkage | Earlier independent SQL check: 1 escalated signal, 0 without matching valid physician approval |
-| Audit record | Physician approval audit entry asserted by integration test |
+| Analyst creates a draft | HTTP 201; draft created as Pending Approval. |
+| Analyst attempts approval | HTTP 403; permission denied. |
+| Physician approves the draft | Assessment marked Approved and signal marked Escalated. |
+| Repeating a completed decision | HTTP 409; conflicting request blocked. |
+| Duplicate draft or finalized signal redraft | HTTP 409; conflicting request blocked in final tests. |
+| Approval record check | Earlier independent database check found 1 escalated signal and 0 without a matching valid physician approval. |
+| Audit record | Integration test confirmed that the physician's approval was recorded. |
 
-The final UI showed Escalated and replaced the draft action with View assessments. This demonstrates the synthetic review workflow, not a clinical decision.
+The final interface displayed Escalated and offered View assessments instead of another draft action.
+
+**What this suggests:** The AI can assist with organizing information and drafting assessments, while authorized people remain responsible for consequential decisions. This was a synthetic workflow demonstration, not an actual clinical decision.
 
 ## 6. Automated tests and code quality
 
-Final regression run on a fresh independent database: `signalscope_tests_2d018891`.
+We ran the final regression tests (checks that existing features still work after changes) on a fresh database named `signalscope_tests_2d018891`.
 
 | Check | Result |
-|---|---:|
+|---|---|
 | Unit and integration tests | 13 passed, 0 failed |
-| Backend line coverage | 92.53% (570/616 statements) |
+| Backend line coverage | 92.53% (570/616 statements executed) |
 | Required backend coverage | 60% |
-| Final regression duration | 25.39 s |
+| Final regression test duration | 25.39 s |
 | Warnings | 4 deprecation warnings |
-| CI-like run with local Ollama unreachable | 13 passed in 21.65 s |
-| Combined coverage (backend/app, pipelines/local, ai) | 77.26% (1,199/1,552 statements) |
-| Python Ruff check | All checks passed after seven safe import/newline fixes |
-| Frontend ESLint | Passed with zero warnings |
-| npm audit at test time | 0 vulnerabilities reported |
+| Test with Ollama unavailable | 13 passed in 21.65 s |
+| Combined backend, local pipeline and AI coverage | 77.26% (1,199/1,552 statements executed) |
+| Python code quality check (Ruff) | Passed after seven safe formatting fixes |
+| Frontend code quality check (ESLint) | Passed with zero warnings |
+| npm dependency security check | 0 vulnerabilities reported at the time of testing |
 | Vite production build | Passed in 6.56 s |
 
-The combined-coverage run exercised the deterministic agent fallback with an unreachable LLM endpoint. The separate successful live-model RAG and assessment demonstrations provide evidence of the normal LLM path. Not every code branch is covered, and the pytest suite is not a substitute for the full RAG benchmark.
+Code coverage measures how much of the program was executed during the tests. It does not mean every possible input or code path was tested.
 
-The frontend build reported a non-blocking large-chunk warning (JavaScript bundle 707.25 kB minified / 208.30 kB gzip), and npm reported deprecated dependency versions. Python warnings concerned deprecated AnyIO, crypt and DeltaTable PyArrow interfaces. These are known maintenance items; no test or lint failures were observed.
+With Ollama unavailable, the combined-coverage test used the agent's rule-based fallback. Separate successful demonstrations tested the normal AI model workflow. The automated Python tests and the RAG benchmark test different aspects of the application.
+
+The frontend build reported a large JavaScript bundle warning (707.25 kB after minification, 208.30 kB when compressed). npm reported deprecated package versions, and Python reported four deprecation warnings related to AnyIO, crypt and DeltaTable PyArrow interfaces. These warnings suggest future maintenance work but did not cause the recorded tests, lint or build to fail.
+
+**What this suggests:** The prototype passed the tested quality checks and exceeded the required backend test coverage.
 
 ## 7. Business outcomes and limitations
 
-| Workflow | Demonstrated improvement opportunity | Evidence |
-|---|---|---|
-| Quarterly screening | Reproducible counts and automated PRR/ROR rather than manually recalculating | 1,152 Gold rows, 5/5 DQ, 11.04 s pipeline |
-| Label lookup | Traceable section-level excerpt retrieval | 14/14 citation accuracy, 607.16 ms mean query latency on small seeded corpus |
-| Triage dossier | Structured evidence and review workflow | Draft, tool trace, physician approval, audit record |
-| Governance | Server prevents unauthorized escalation in tested path | 401/403 tests, approval linkage and 409 duplicate guards |
+The tested features suggest the following potential improvements to an analyst's workflow.
 
-No manual-workflow timing study, clinical validation, patient outcome improvement, production performance benchmark or monetary savings has been measured. Potential operational benefits above are opportunities supported by technical prototype results.
+| Workflow | Potential improvement | Supporting evidence |
+|---|---|---|
+| Quarterly signal screening | Reduce repeated manual calculation of statistical ratios and counts. | 1,152 Gold rows, 5/5 data quality checks, 11.04 s local pipeline run. |
+| Drug-label lookup | Help analysts find relevant sections and see where information came from. | 14/14 correct citations; 607.16 ms mean response time on the small synthetic test corpus. |
+| Preparing assessments | Organize statistics, label evidence and recommendations for physician review. | Saved draft, visible agent steps, physician approval and recorded audit entry. |
+| Approval management | Prevent users without permission from escalating signals and stop repeat actions. | Tested 401, 403 and 409 responses, and valid approval linkage. |
+
+These are potential benefits supported by the prototype results. We did not measure actual savings, changes in analyst productivity, patient outcomes, clinical validity or performance under production workloads.
 
 ## 8. Final deployment, CI and security verification
 
 ### AC-07 — Clean-clone reproducibility
-- Independent clone of commit `147f0fe` in a separate local directory, with newly generated local credentials and fresh PostgreSQL/pipeline named volumes.
-- Temporary Compose override avoided conflicts with the running baseline: web 5174, API 8002, PostgreSQL 5433 and matching CORS configuration. No application source change was needed.
-- Full stack startup measured **73.42 seconds** (well below 30 minutes in the observed environment). Cached image/dependency/model layers were available; this is not a cold-download benchmark. Build portion took about 23 seconds. Laptop RAM was not independently recorded.
-- PostgreSQL and API healthy; one-shot pipeline exited with code 0; web reachable. Analyst login displayed synthetic disclosure, 5/5 data quality checks and 47 candidate signals.
+
+To check whether another developer could run the application using the repository instructions, we:
+
+- Cloned commit `147f0fe` into a separate local directory.
+- Created fresh database credentials and fresh storage for the database and pipeline.
+- Used temporary ports (web 5174, API 8002 and PostgreSQL 5433) and matching CORS settings to avoid conflicts with the already running application. No source code changes were required.
+- Started the full application in **73.42 seconds**, within the 30-minute target in the observed environment. The build itself took about 23 seconds.
+- Confirmed the database and API were healthy, the pipeline completed successfully (exit code 0), and the web interface was accessible. After analyst login, the synthetic dataset notice, 5/5 data quality checks and 47 candidate signals were visible.
+
+Cached images, dependencies and model files were available, so the time is not a fresh-download benchmark. The laptop's RAM was not independently recorded.
 
 ### AC-08 — Hosted continuous integration
-- Tested code commit: [147f0fe](https://github.com/deekshaverma-23/ubi-ec27-02-signalscope/commit/147f0fe), pushed to `main`.
-- [SignalScope CI #10](https://github.com/deekshaverma-23/ubi-ec27-02-signalscope/actions/runs/51678451197): **Success**, 5m 17s total.
-- Backend and pipeline test: success (2m 24s); frontend lint and build: success (15s); Docker build check: success (2m 31s). Jobs ran in parallel where permitted.
-- Three non-blocking annotations concern deprecated Node.js 20 action runtimes. No job failures. Older failed runs are historical, not failures of this tested commit. This report was updated after that run; confirm green CI on the subsequent documentation commit.
+
+Continuous integration (CI) means automatically running tests and build checks when code changes are submitted.
+
+- Tested code: [commit 147f0fe](https://github.com/deekshaverma-23/ubi-ec27-02-signalscope/commit/147f0fe), pushed to `main`.
+- [SignalScope CI run #10](https://github.com/deekshaverma-23/ubi-ec27-02-signalscope/actions/runs/51678451197): **Success**, 5m 17s total.
+- Backend and pipeline tests: passed (2m 24s).
+- Frontend lint and build: passed (15s).
+- Docker build check: passed (2m 31s).
+
+Some checks ran at the same time. Three warnings related to older Node.js 20 GitHub Actions versions did not cause failures. Older failed runs are part of the repository history and do not indicate that this tested commit failed. The report was updated after run #10; the final documentation commit's CI result should also be checked.
 
 ### AC-14 — Recorded secret checks
-- `git check-ignore .env` returned .env; `git ls-files -- .env` and `git log --all --format="%h" -- .env` returned no entries.
-- Gitleaks history scan with `--log-opts="--all"`: six commits, 467,376 bytes, 6.31 seconds, no leaks found. Separate pre-commit staged scan: 71,840 bytes, 1.73 seconds, no leaks found. The final tested commit was created from that scanned staged diff.
-- Known demo accounts, environment placeholders and CI test values are fixtures. Never use them in production. Secret detectors cannot guarantee absolute absence of every credential. Re-scan newly staged documentation before committing.
+
+We checked that private configuration such as the `.env` file was not committed.
+
+- `git check-ignore .env` returned `.env`, confirming it was ignored.
+- `git ls-files -- .env` and `git log --all --format="%h" -- .env` returned no entries, confirming the file was not found in the tracked files or recorded path history.
+- Gitleaks scanned all refs using `--log-opts="--all"`: six commits, 467,376 bytes, 6.31 seconds, no detected leaks.
+- A separate scan of the staged changes checked 71,840 bytes in 1.73 seconds and found no detected leaks. The tested commit was made from those scanned changes.
+
+Demo accounts, example values and CI test values are for testing only. They should not be used as production credentials. Secret scanning helps detect exposed credentials, but no scanner can guarantee that every possible credential has been found.
 
 ## 9. Submission handoff
 
-- Keep local application code at the verified baseline; publish the verified Databricks notebook, its instructions and updated documentation. Retain selected safe application screenshots. Do not stage `.env`, generated data/volumes, dependency directories, or the unrelated untracked `.github.zip`.
-- Ensure the final documentation commit is pushed, its CI is green, and assigned reviewers can access the repository.
-- Submit the PowerPoint and Word runbook; distinguish synthetic evidence from real FDA findings in both.
-- Keep roadmap items (live mode, cloud embeddings/PostgreSQL integration, production security and independent clinical evaluation) explicitly unverified.
+Before sharing the project with the reviewers:
 
-Related files: [README](../README.md), [architecture](architecture.md), [ADRs](adr/), [benchmark JSON](evaluation_results.json), [test questions](../ai/eval/eval_questions.json).
+- Keep the verified local application code and include the tested Databricks notebook, instructions, documentation and safe application screenshots.
+- Keep `.env`, generated data, database storage, dependency directories and the unrelated `.github.zip` out of Git.
+- Confirm that the final documentation is pushed, the final CI run is successful and the assigned reviewers can access the repository.
+- Submit the source code repository, PowerPoint presentation and Word technical runbook.
+- Clearly identify results from synthetic data. Keep live openFDA ingestion, cloud embeddings, cloud-to-PostgreSQL delivery, production security testing and independent clinical evaluation listed as unverified or future work, as applicable.
+
+Related files: [README](../README.md), [architecture](architecture.md), [ADRs](adr/), [benchmark results](evaluation_results.json), [test questions](../ai/eval/eval_questions.json).
